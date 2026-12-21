@@ -208,17 +208,7 @@ async function empezar() {
     const reproductor = await Reproductor.crear($("video"), eleccion.videoId, {
       alListo: (r) => { if (mio === turno) iniciar(p, r); },
       alError: (texto) => { if (mio === turno) fallaVideo(texto); },
-      alEstado: (estado) => {
-        if (mio !== turno) return;
-        $("pausa").textContent = estado === "suena" ? "Pausar" : "Continuar";
-        if (estado === "suena") {
-          if (p.motor?.leyendo) {
-            if (p.pausado) ocultarSignificado(p); // le dio a reproducir desde el video
-            else p.reproductor.pausar();          // el video terminaba de arrancar: se vuelve a pausar
-          }
-          revisarDuracion(p);
-        } else if (p.motor?.leyendo && estado === "pausa") p.pausado = true;
-      },
+      alEstado: () => { if (mio === turno && p.motor) vigilar(p); },
     });
     if (mio !== turno) return reproductor.destruir();
     p.reproductor = reproductor;
@@ -238,11 +228,21 @@ function iniciar(p, reproductor) {
   $("pausa").textContent = "Continuar";
   pintar(p);
   reproductor.reproducir();
-  p.reloj = setInterval(() => {
-    // YouTube puede ignorar una pausa mientras arranca: se insiste hasta que se detenga.
-    if (p.motor.leyendo && !p.pausado && reproductor.estado() === "suena") reproductor.pausar();
-    p.motor.tick();
-  }, 100);
+  p.reloj = setInterval(() => { vigilar(p); p.motor.tick(); }, 100);
+}
+
+/** Mantiene la página de acuerdo con lo que hace el video de verdad. */
+function vigilar(p) {
+  const estado = p.reproductor.estado();
+  const texto = estado === "suena" ? "Pausar" : "Continuar";
+  if ($("pausa").textContent !== texto) $("pausa").textContent = texto;
+  if (estado === "suena") revisarDuracion(p);
+  if (!p.motor.leyendo) return;
+  if (estado === "pausa") p.pausado = true;
+  else if (estado === "suena") {
+    if (p.pausado) ocultarSignificado(p); // le dio a reproducir desde el video
+    else p.reproductor.pausar();          // YouTube puede ignorar una pausa mientras arranca: se insiste
+  }
 }
 
 function fallaVideo(texto) {

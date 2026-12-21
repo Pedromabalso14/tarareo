@@ -65,8 +65,14 @@ export class Reproductor {
   duracion() { return this.listo ? this.yt.getDuration() || 0 : 0; }
   estado() {
     const e = this.listo ? this.yt.getPlayerState() : -1;
-    // Otros códigos: YouTube aún prepara el video (en cola, carga o anuncio) y su tiempo no es fiable.
-    return e === 1 || e === 3 ? "suena" : e === 0 ? "fin" : e === 2 ? "pausa" : "preparando";
+    if (e === 1 || e === 3) return "suena";
+    if (e === 0) return "fin";
+    if (e === 2) return "pausa";
+    // YouTube a veces se queda en "no iniciado" aunque el video suene: se mira si el tiempo avanza.
+    const t = this.tiempo(), ahora = performance.now();
+    if (t !== this.ultimoTiempo) { this.ultimoTiempo = t; this.cambioEn = ahora; }
+    if (t === 0) return "preparando";
+    return ahora - this.cambioEn < 700 ? "suena" : "pausa";
   }
   reproducir() { if (this.listo) this.yt.playVideo(); }
   pausar() { if (this.listo) this.yt.pauseVideo(); }
