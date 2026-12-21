@@ -212,9 +212,12 @@ async function empezar() {
         if (mio !== turno) return;
         $("pausa").textContent = estado === "suena" ? "Pausar" : "Continuar";
         if (estado === "suena") {
-          if (p.motor?.leyendo && p.pausado) ocultarSignificado(p); // le dio a reproducir desde el video
+          if (p.motor?.leyendo) {
+            if (p.pausado) ocultarSignificado(p); // le dio a reproducir desde el video
+            else p.reproductor.pausar();          // el video terminaba de arrancar: se vuelve a pausar
+          }
           revisarDuracion(p);
-        } else if (p.motor?.leyendo) p.pausado = true;
+        } else if (p.motor?.leyendo && p.reproductor.tiempo() > 0) p.pausado = true;
       },
     });
     if (mio !== turno) return reproductor.destruir();
@@ -235,7 +238,11 @@ function iniciar(p, reproductor) {
   $("pausa").textContent = "Continuar";
   pintar(p);
   reproductor.reproducir();
-  p.reloj = setInterval(() => p.motor.tick(), 100);
+  p.reloj = setInterval(() => {
+    // YouTube puede ignorar una pausa mientras arranca: se insiste hasta que se detenga.
+    if (p.motor.leyendo && !p.pausado && reproductor.estado() === "suena") reproductor.pausar();
+    p.motor.tick();
+  }, 100);
 }
 
 function fallaVideo(texto) {
@@ -410,8 +417,9 @@ async function verSignificado(p, boton) {
   const palabra = presentar(boton.textContent);
   if (!p.motor.leyendo) {
     const sonando = p.reproductor.estado() === "suena";
-    p.reanudar = sonando || p.reproductor.tiempo() === 0; // en el segundo 0 el video aún está arrancando
-    p.pausado = !sonando;
+    const arrancando = p.reproductor.tiempo() === 0;
+    p.reanudar = sonando || arrancando;
+    p.pausado = !sonando && !arrancando;
     p.motor.leyendo = true;
     p.reproductor.pausar();
   }
