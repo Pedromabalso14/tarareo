@@ -217,7 +217,7 @@ async function empezar() {
             else p.reproductor.pausar();          // el video terminaba de arrancar: se vuelve a pausar
           }
           revisarDuracion(p);
-        } else if (p.motor?.leyendo && p.reproductor.tiempo() > 0) p.pausado = true;
+        } else if (p.motor?.leyendo && estado === "pausa") p.pausado = true;
       },
     });
     if (mio !== turno) return reproductor.destruir();
@@ -416,10 +416,9 @@ $("letra").addEventListener("click", (e) => {
 async function verSignificado(p, boton) {
   const palabra = presentar(boton.textContent);
   if (!p.motor.leyendo) {
-    const sonando = p.reproductor.estado() === "suena";
-    const arrancando = p.reproductor.tiempo() === 0;
-    p.reanudar = sonando || arrancando;
-    p.pausado = !sonando && !arrancando;
+    const estado = p.reproductor.estado();
+    p.reanudar = estado === "suena" || estado === "preparando";
+    p.pausado = !p.reanudar;
     p.motor.leyendo = true;
     p.reproductor.pausar();
   }

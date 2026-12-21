@@ -1,7 +1,7 @@
 // Reglas del juego: qué línea suena, cuándo pausar y cómo se puntúa.
 // No toca la página, por eso se puede probar sin video.
 //
-// "reproductor" debe tener: tiempo(), estado() -> "suena" | "pausa" | "fin",
+// "reproductor" debe tener: tiempo(), estado() -> "suena" | "pausa" | "fin" | "preparando",
 // reproducir(), pausar(), buscar(segundos).
 
 const MARGEN_FINAL = 0.05; // pausar justo al terminar la línea, sin cortar la última palabra
@@ -43,6 +43,7 @@ export class Motor {
   tick() {
     if (this.terminado || this.sincronizando || this.leyendo) return;
     const rep = this.reproductor;
+    if (rep.estado() === "preparando") return;
 
     if (this.continuarEn !== null) { // breve espera para leer la corrección
       if (this.ahora() < this.continuarEn) return;

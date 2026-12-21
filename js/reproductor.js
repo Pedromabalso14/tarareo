@@ -65,7 +65,8 @@ export class Reproductor {
   duracion() { return this.listo ? this.yt.getDuration() || 0 : 0; }
   estado() {
     const e = this.listo ? this.yt.getPlayerState() : -1;
-    return e === 1 || e === 3 ? "suena" : e === 0 ? "fin" : "pausa";
+    // Otros códigos: YouTube aún prepara el video (en cola, carga o anuncio) y su tiempo no es fiable.
+    return e === 1 || e === 3 ? "suena" : e === 0 ? "fin" : e === 2 ? "pausa" : "preparando";
   }
   reproducir() { if (this.listo) this.yt.playVideo(); }
   pausar() { if (this.listo) this.yt.pauseVideo(); }

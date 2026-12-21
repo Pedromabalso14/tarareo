@@ -134,6 +134,14 @@ test("modo Chill: sin huecos ni pausas, hasta el final del video", () => {
   assert.equal(p.fin.respondidos, 0);
 });
 
+test("mientras YouTube prepara el video la letra no avanza", () => {
+  const { m, reproductor, mover } = partida();
+  reproductor.estado = () => "preparando";
+  mover(15);
+  m.tick();
+  assert.equal(m.activa, -1);
+});
+
 test("con un significado abierto el juego espera", () => {
   const { m, avanzar } = partida();
   avanzar(3);
