@@ -78,13 +78,21 @@ legend { font: 400 1.4rem/1.2 var(--titulo); margin-bottom: .5rem; padding: 0; }
 .letra { position: relative; background: var(--tinta); color: #c3cbef; border-radius: 14px; overflow-y: auto; scrollbar-color: #7f8cc9 transparent; height: 0; min-height: 100%; padding: 1rem; font-size: 1.15rem; line-height: 1.45; }
 .linea { margin: 0 0 .7rem; overflow-wrap: anywhere; }
 .linea.activa { color: #fff; font-size: 1.35rem; font-weight: 700; }
-.hueco { display: inline-block; min-width: 3.2em; text-align: center; border-bottom: 3px solid currentColor; line-height: 1.2; }
-.hueco.actual { border-color: var(--sol); background: #ffc93333; border-radius: 4px 4px 0 0; }
-.hueco.bien, .hueco.mal, .hueco.saltada { min-width: 0; border-bottom-width: 2px; }
-.hueco.bien { color: #86e6b2; }
-.hueco.mal, .hueco.saltada { color: #ffb0a1; border-bottom-style: dashed; }
+.letra .hueco { display: inline-block; min-width: 3.2em; text-align: center; border-bottom: 3px solid currentColor; }
+.letra .hueco.actual { border-color: var(--sol); background: #ffc93333; border-radius: 4px 4px 0 0; }
+.letra .hueco:is(.bien, .mal, .saltada) { min-width: 0; border-bottom-width: 2px; }
+.letra .hueco.bien { color: #86e6b2; }
+.letra .hueco:is(.mal, .saltada) { color: #ffb0a1; border-bottom-style: dashed; }
+
+.letra button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; line-height: 1.2; }
+.letra .palabra, .letra .hueco:not(.pendiente) { cursor: pointer; }
+.letra .palabra { border-radius: 4px; }
+.letra button:focus-visible { outline-color: var(--sol); }
+@media (hover: hover) { .letra .palabra:hover { background: #ffffff2e; } }
+.letra button.consultada { background: var(--sol); color: var(--tinta); }
 
 .pregunta { min-height: 208px; }
+.chill .pregunta { min-height: 0; }
 .ayudas { display: flex; gap: .5rem; margin-top: .5rem; }
 .ayudas .boton { flex: 1; background: none; }
 .ayudas .boton:hover:enabled { background: var(--sol-claro); }
@@ -115,6 +123,15 @@ legend { font: 400 1.4rem/1.2 var(--titulo); margin-bottom: .5rem; padding: 0; }
 #panel-sincronizar { margin-top: .5rem; }
 .primera-linea { font: 400 1.3rem/1.2 var(--titulo); }
 
+.significado { background: var(--papel); border: 2px solid var(--tinta); border-radius: 14px; padding: 1rem; overflow-y: auto; }
+.sig-cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-bottom: .5rem; }
+.sig-cabecera h2 { margin: 0; font-size: 1.8rem; overflow-wrap: anywhere; }
+.sig-cabecera h2:focus { outline: none; }
+.sig-cabecera .boton { margin-left: auto; }
+.significado p:empty { display: none; }
+.sig-traduccion { font-size: 1.3rem; font-weight: 700; }
+#sig-ejemplo { font-style: italic; }
+
 .cifras { display: flex; flex-wrap: wrap; gap: 0 3rem; margin: 1.5rem 0 .5rem; }
 .cifras dt { font-weight: 700; }
 .cifras dd { margin: 0; font: 400 clamp(3rem, 14vw, 5rem)/1 var(--titulo); }
@@ -123,6 +140,8 @@ legend { font: 400 1.4rem/1.2 var(--titulo); margin-bottom: .5rem; padding: 0; }
 
 /* Celular: controles en una sola fila para dejar sitio a la letra */
 @media (max-width: 899px) {
+  /* El significado sube desde abajo sin llegar al video */
+  .significado { position: fixed; z-index: 2; inset: auto 0 0; max-height: calc(100dvh - 56px - max(200px, 56.25vw) - .5rem); border-width: 2px 0 0; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px #1d2b6440; }
   .zona-controles > .controles { grid-template-columns: repeat(4, 1fr); gap: .35rem; }
   .zona-controles > .controles .boton { padding: .4rem .2rem; font-size: .875rem; }
 }
@@ -132,7 +151,8 @@ legend { font: 400 1.4rem/1.2 var(--titulo); margin-bottom: .5rem; padding: 0; }
   .zona-video { grid-area: video; }
   .video { max-height: calc(100dvh - 260px); border-radius: 14px; overflow: hidden; }
   .zona-letra { grid-area: letra; padding: 0; }
-  .zona-controles { grid-area: controles; padding: 0; }
+  .zona-controles { grid-area: controles; padding: 0; overflow-y: auto; min-height: 0; }
+  .significado { margin-bottom: 1rem; }
   .zona-controles > .controles { grid-template-columns: repeat(4, 1fr); }
   .letra { font-size: 1.3rem; padding: 1.5rem; }
   .linea.activa { font-size: 1.6rem; }

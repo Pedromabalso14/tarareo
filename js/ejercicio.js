@@ -22,6 +22,7 @@ function elegirConPeso(lista, azar) {
 
 /** Devuelve los índices ocultos, repartidos por toda la canción. */
 export function elegirHuecos(palabras, nivel, azar = Math.random) {
+  if (nivel === "chill") return [];
   if (nivel === "experto") return palabras.map((_, i) => i);
   const { parte, peso } = NIVELES[nivel];
   const meta = Math.max(1, Math.round(palabras.length * parte));

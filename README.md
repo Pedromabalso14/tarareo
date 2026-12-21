@@ -16,6 +16,7 @@ Si la línea termina y no has respondido, el video te espera. También puedes re
 | Modo | Qué haces |
 |---|---|
 | Selección | Eliges entre 4 palabras. En el computador sirven las teclas 1 a 4. |
+| Chill | No adivinas nada: escuchas y lees toda la letra. |
 | Escritura | Escribes la palabra. Tienes dos intentos y una pista. |
 
 | Nivel | Palabras ocultas |
@@ -24,6 +25,12 @@ Si la línea termina y no has respondido, el video te espera. También puedes re
 | Intermedio | 25 % |
 | Avanzado | 45 %, con palabras menos comunes |
 | Experto | Todas |
+
+## Significado de las palabras
+
+Toca una palabra visible o ya respondida. El video se detiene y ves su traducción, definición en inglés, ejemplo y pronunciación.
+
+Usa traducciones propias para las palabras más comunes, y [MyMemory](https://mymemory.translated.net) y [dictionaryapi.dev](https://dictionaryapi.dev) para el resto. Son servicios gratuitos con límite de uso, así que a veces puede faltar algún dato.
 
 ## Si algo falla
 
@@ -58,6 +65,8 @@ HTML, CSS y JavaScript, sin frameworks, servidor propio ni claves.
 | `js/letras.js` | Título del video y búsqueda de letras |
 | `js/lrc.js` | Lectura de letras con tiempos |
 | `js/ejercicio.js` | Palabras ocultas y opciones |
+| `js/diccionario.js` | Significado de las palabras |
+| `js/traducciones.js` | Traducciones de las palabras más comunes |
 | `js/reproductor.js` | Video de YouTube |
 | `js/almacen.js` | Datos guardados en el navegador |
 
@@ -65,5 +74,4 @@ Las letras se consultan en [LRCLIB](https://lrclib.net) al jugar y no se guardan
 
 ## Próximas etapas
 
-- Significado de las palabras al tocarlas
 - Mi vocabulario, con tarjetas de repaso

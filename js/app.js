@@ -5,6 +5,7 @@ import { NIVELES, crearEjercicio } from "./ejercicio.js";
 import { normalizar, presentar } from "./texto.js";
 import { Motor } from "./motor.js";
 import { Reproductor, idDeYouTube } from "./reproductor.js";
+import { consultar } from "./diccionario.js";
 import { guardarDesfase, leerDesfase } from "./almacen.js";
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@ function cerrarPartida() {
   muestra = null;
   $("muestra").replaceChildren();
   if (!partida) return;
+  ocultarSignificado(partida);
   clearInterval(partida.reloj);
   clearTimeout(partida.bloqueo);
   partida.reproductor?.destruir();
@@ -170,6 +172,9 @@ Object.entries(NIVELES).forEach(([clave, n], i) => {
   label.append(radio, texto);
   $("niveles").append(label);
 });
+$("form-config").addEventListener("change", () => {
+  $("niveles").hidden = new FormData($("form-config")).get("modo") === "chill";
+});
 $("form-config").addEventListener("submit", (e) => { e.preventDefault(); empezar(); });
 $("otra-vez").addEventListener("click", () => empezar());
 
@@ -178,7 +183,7 @@ async function empezar() {
   cerrarPartida();
   const mio = turno;
   const config = new FormData($("form-config"));
-  const nivel = config.get("nivel"), modo = config.get("modo");
+  const modo = config.get("modo"), nivel = modo === "chill" ? "chill" : config.get("nivel");
   const ejercicio = crearEjercicio(eleccion.lineas, nivel);
   const p = partida = { modo, intentos: 0, ejercicio, motor: null, reproductor: null, bloqueo: 0, vistos: new Map(), lineasDOM: [] };
   mostrar("juego");
@@ -190,7 +195,9 @@ async function empezar() {
   pintarLetra(p);
   $("marcador").textContent = "";
   $("opciones").replaceChildren();
-  $("opciones").hidden = modo === "escritura";
+  $("pantalla-juego").classList.toggle("chill", modo === "chill");
+  $("opciones").hidden = modo !== "seleccion";
+  $("saltar").hidden = modo === "chill";
   $("escritura").hidden = $("pista").hidden = modo !== "escritura";
   $("respuesta").value = "";
   $("contexto").textContent = "";
@@ -204,7 +211,10 @@ async function empezar() {
       alEstado: (estado) => {
         if (mio !== turno) return;
         $("pausa").textContent = estado === "suena" ? "Pausar" : "Continuar";
-        if (estado === "suena") revisarDuracion(p);
+        if (estado === "suena") {
+          if (p.motor?.leyendo && p.pausado) ocultarSignificado(p); // le dio a reproducir desde el video
+          revisarDuracion(p);
+        } else if (p.motor?.leyendo) p.pausado = true;
       },
     });
     if (mio !== turno) return reproductor.destruir();
@@ -258,7 +268,7 @@ function revisarDuracion(p) {
     // Son grabaciones distintas: primero hay que marcar dónde empieza la voz.
     abrirSincronizacion(p.motor, p);
     mensaje("Esta letra es de otra grabación. Primero vamos a sincronizarla.");
-  } else mensaje("Escucha con atención.");
+  } else mensaje("Toca una palabra visible para ver qué significa.");
 }
 
 function mensaje(texto, clase = "") { $("mensaje").textContent = texto; $("mensaje").className = clase; }
@@ -267,12 +277,19 @@ function activarControles(si) {
   for (const id of ["repetir", "retroceder", "pausa", "velocidad", "saltar", "pista", "comprobar", "desfase-menos", "desfase-mas", "sincronizar"]) $(id).disabled = !si;
 }
 
+function botonPalabra(clase, texto) {
+  const b = crear("button", clase, texto);
+  b.type = "button";
+  b.tabIndex = -1;
+  return b;
+}
+
 function pintarLetra(p) {
   p.lineasDOM = p.ejercicio.lineas.map((linea) => {
     const div = crear("p", "linea");
     for (const trozo of linea.trozos) {
-      if (!trozo.hueco) { div.append(trozo.esPalabra ? crear("span", "palabra", trozo.texto) : trozo.texto); continue; }
-      const s = crear("span", "hueco", "\u00a0");
+      if (!trozo.hueco) { div.append(trozo.esPalabra ? botonPalabra("palabra", trozo.texto) : trozo.texto); continue; }
+      const s = botonPalabra("hueco pendiente", "\u00a0");
       s.setAttribute("aria-label", "palabra oculta");
       p.vistos.set(trozo.hueco, s);
       div.append(s);
@@ -287,12 +304,15 @@ function pintar(p) {
   const { motor } = p;
   const actual = motor.huecoActual();
   for (const [h, s] of p.vistos) {
-    s.className = `hueco ${h.estado === "pendiente" ? (h === actual ? "actual" : "") : h.estado}`;
+    s.className = `hueco ${h.estado === "pendiente" ? (h === actual ? "pendiente actual" : "pendiente") : h.estado}`;
     if (h.estado === "pendiente" && h.pista) s.textContent = `${h.pista}…`;
     if (h.estado !== "pendiente" && s.textContent !== h.palabra) { s.textContent = h.palabra; s.removeAttribute("aria-label"); }
   }
   if (p.activaPintada !== motor.activa) {
     p.lineasDOM[p.activaPintada]?.classList.remove("activa");
+    // Con teclado solo se recorren las palabras de la línea actual.
+    for (const b of p.lineasDOM[p.activaPintada]?.querySelectorAll("button") ?? []) b.tabIndex = -1;
+    for (const b of p.lineasDOM[motor.activa]?.querySelectorAll("button") ?? []) b.tabIndex = 0;
     const linea = p.lineasDOM[motor.activa];
     linea?.classList.add("activa");
     p.activaPintada = motor.activa;
@@ -306,8 +326,8 @@ function pintar(p) {
   if (p.modo === "escritura") pintarContexto(p);
   p.esperandoPintada = motor.esperando;
   const r = motor.resumen();
-  $("marcador").textContent = `${r.puntos} puntos, ${r.respondidos} de ${r.total}`;
-  if (!p.bloqueo) pintarOpciones(p, actual);
+  $("marcador").textContent = p.modo === "chill" ? "" : `${r.puntos} puntos, ${r.respondidos} de ${r.total}`;
+  if (!p.bloqueo && p.modo !== "chill") pintarOpciones(p, actual);
 }
 
 /** En celular el teclado tapa la letra: se repite la línea actual junto al campo. */
@@ -376,7 +396,79 @@ function responder(p, texto) {
   p.bloqueo = setTimeout(() => { p.bloqueo = 0; pintarOpciones(p, p.motor.huecoActual()); }, acierto ? 450 : 1400);
 }
 
+// ---------- Significado de una palabra ----------
+let voz = null; // audio de pronunciación en curso
+
+$("letra").addEventListener("click", (e) => {
+  const b = e.target.closest("button"), p = partida;
+  if (!b || !p?.motor || p.motor.sincronizando) return;
+  if (b.classList.contains("pendiente")) return mensaje("Primero responde esta palabra y luego podrás ver qué significa.");
+  verSignificado(p, b);
+});
+
+async function verSignificado(p, boton) {
+  const palabra = presentar(boton.textContent);
+  if (!p.motor.leyendo) {
+    p.reanudar = p.reproductor.estado() === "suena";
+    p.pausado = !p.reanudar;
+    p.motor.leyendo = true;
+    p.reproductor.pausar();
+  }
+  p.consultada?.classList.remove("consultada");
+  p.consultada = boton;
+  boton.classList.add("consultada");
+  voz?.pause();
+  for (const id of ["fonetica", "definicion", "ejemplo", "aviso"]) $(`sig-${id}`).textContent = "";
+  $("sig-palabra").textContent = palabra;
+  $("sig-traduccion").textContent = "Buscando…";
+  $("sig-oir").onclick = () => pronunciar(palabra, "");
+  $("significado").hidden = false;
+  $("significado").scrollTop = 0;
+  $("sig-palabra").focus({ preventScroll: true });
+
+  const d = await consultar(palabra);
+  if (p !== partida || p.consultada !== boton) return;
+  $("sig-traduccion").textContent = d.traduccion;
+  $("sig-fonetica").textContent = d.fonetica;
+  $("sig-definicion").textContent = d.definicion && (d.clase ? `(${d.clase}) ${d.definicion}` : d.definicion);
+  $("sig-ejemplo").textContent = d.ejemplo && `“${d.ejemplo}”`;
+  $("sig-aviso").textContent = d.aviso;
+  $("sig-oir").onclick = () => pronunciar(palabra, d.audio);
+}
+
+/** Usa la grabación del diccionario o, si no hay, la voz del dispositivo. */
+function pronunciar(palabra, audio) {
+  const conVoz = () => {
+    if (!window.speechSynthesis) { $("sig-aviso").textContent = "Tu navegador no puede pronunciar esta palabra."; return; }
+    const frase = new SpeechSynthesisUtterance(palabra);
+    frase.lang = "en-US";
+    frase.rate = 0.85;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(frase);
+  };
+  voz?.pause();
+  if (!audio) return conVoz();
+  voz = new Audio(audio);
+  voz.play().catch((e) => { if (e.name !== "AbortError") conVoz(); });
+}
+
+function ocultarSignificado(p) {
+  voz?.pause();
+  window.speechSynthesis?.cancel();
+  $("significado").hidden = true;
+  p.consultada?.classList.remove("consultada");
+  p.consultada = null;
+  if (p.motor) p.motor.leyendo = false;
+}
+function cerrarSignificado(p) {
+  const boton = p.consultada;
+  ocultarSignificado(p);
+  boton?.focus({ preventScroll: true });
+  if (p.reanudar) p.reproductor.reproducir();
+}
+
 // ---------- Controles ----------
+$("sig-cerrar").addEventListener("click", () => { if (partida) cerrarSignificado(partida); });
 const conMotor = (accion) => () => { if (partida?.motor) accion(partida.motor, partida); };
 $("saltar").addEventListener("click", conMotor((m, p) => responder(p, null)));
 $("escritura").addEventListener("submit", (e) => {
@@ -446,6 +538,7 @@ $("cancelar-sinc").addEventListener("click", conMotor((m, p) => {
 }));
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && partida?.motor?.leyendo) return cerrarSignificado(partida);
   if (!partida || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   if (/^[1-4]$/.test(e.key)) $("opciones").children[e.key - 1]?.click();
 });
@@ -460,9 +553,10 @@ function mostrarFinal(r) {
   ir("final");
   $("final-titulo").textContent = !r.respondidos ? "La canción terminó"
     : r.porcentaje >= 90 ? "¡Te la sabes!" : r.porcentaje >= 60 ? "¡Buen oído!" : "Buen comienzo";
+  $("final-cifras").hidden = !r.respondidos;
   $("final-puntos").textContent = r.puntos;
   $("final-porcentaje").textContent = `${r.porcentaje} %`;
-  $("final-detalle").textContent = `Acertaste ${r.aciertos} de ${r.respondidos} palabras respondidas.`
+  $("final-detalle").textContent = !r.respondidos ? "Si quieres, ahora intenta completar la letra en el modo Selección." : `Acertaste ${r.aciertos} de ${r.respondidos} palabras respondidas.`
     + (r.pistas ? ` Usaste ${r.pistas} ${r.pistas === 1 ? "pista" : "pistas"}.` : "")
     + (r.respondidos < r.total ? ` Quedaron ${r.total - r.respondidos} sin jugar.` : "");
   const unicas = new Map();

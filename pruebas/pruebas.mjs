@@ -7,6 +7,8 @@ import { dividir, normalizar } from "../js/texto.js";
 import { crearDistractores, crearEjercicio } from "../js/ejercicio.js";
 import { idDeYouTube } from "../js/reproductor.js";
 import { ordenarLetras, separarTitulo } from "../js/letras.js";
+import { limpiarTraduccion, resumirDefinicion, variantes } from "../js/diccionario.js";
+import { TRADUCCIONES } from "../js/traducciones.js";
 import { Motor } from "../js/motor.js";
 
 const LRC = readFileSync(new URL("./cancion-inventada.lrc", import.meta.url), "utf8");
@@ -120,6 +122,39 @@ test("la pista revela la primera letra y vale la mitad", () => {
   responder(m);
   assert.equal(m.puntos, 50);
   assert.equal(m.resumen().pistas, 1);
+});
+
+test("modo Chill: sin huecos ni pausas, hasta el final del video", () => {
+  const p = partida("chill", 0, 60);
+  p.avanzar(55);
+  assert.equal(p.m.huecos.length, 0);
+  assert.equal(p.reproductor.estado(), "suena");
+  assert.equal(p.fin, null);
+  p.avanzar(6);
+  assert.equal(p.fin.respondidos, 0);
+});
+
+test("con un significado abierto el juego espera", () => {
+  const { m, avanzar } = partida();
+  avanzar(3);
+  m.leyendo = true;
+  const antes = m.activa;
+  avanzar(8);
+  assert.equal(m.activa, antes);
+});
+
+test("diccionario: formas, traducciones y respuestas dudosas", () => {
+  assert.deepEqual(variantes("Singin’"), ["singin'", "singing"]);
+  assert.deepEqual(variantes("heart's"), ["heart's", "heart"]);
+  for (const [k, v] of TRADUCCIONES) assert.ok(k && v && !/[=;]/.test(v), `${k}=${v}`);
+  for (const w of ["the", "i'm", "don't", "gonna", "left", "'cause"]) assert.ok(TRADUCCIONES.has(w), w);
+  const r = (t, extra) => ({ responseStatus: 200, responseData: { translatedText: t }, matches: [{ translation: "Izquierda." }], ...extra });
+  assert.equal(limpiarTraduccion(r("left"), "left"), "izquierda");
+  assert.equal(limpiarTraduccion(r("x", { quotaFinished: true }), "left"), null);
+  const d = resumirDefinicion([{ word: "know", meanings: [{ partOfSpeech: "noun", definitions: [{ definition: "a" }] },
+    { partOfSpeech: "verb", definitions: [{ definition: "b" }, { definition: "c", example: "e" }] }] }]);
+  assert.deepEqual([d.clase, d.definicion, d.ejemplo, d.audio], ["verbo", "b", "e", ""]);
+  assert.equal(resumirDefinicion(null), null);
 });
 
 test("adelantar el video no evita las palabras pendientes", () => {

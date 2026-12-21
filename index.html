@@ -66,6 +66,7 @@
           <legend>Modo</legend>
           <label class="opcion-radio"><input type="radio" name="modo" value="seleccion" checked><span><b>Selección</b>Elige entre 4 palabras</span></label>
           <label class="opcion-radio"><input type="radio" name="modo" value="escritura"><span><b>Escritura</b>Escribe la palabra que escuchas</span></label>
+          <label class="opcion-radio"><input type="radio" name="modo" value="chill"><span><b>Chill</b>Sin adivinar: toda la letra a la vista</span></label>
         </fieldset>
         <fieldset id="niveles"><legend>Nivel</legend></fieldset>
         <button type="submit" class="boton principal">Empezar a jugar</button>
@@ -104,6 +105,20 @@
       </div>
 
       <div class="zona-controles">
+        <section id="significado" class="significado" aria-labelledby="sig-palabra" hidden>
+          <div class="sig-cabecera">
+            <h2 id="sig-palabra" lang="en" tabindex="-1"></h2>
+            <span id="sig-fonetica" lang="en"></span>
+            <button type="button" class="boton" id="sig-oir">Escuchar</button>
+          </div>
+          <div aria-live="polite">
+            <p id="sig-traduccion" class="sig-traduccion"></p>
+            <p id="sig-definicion" lang="en"></p>
+            <p id="sig-ejemplo" lang="en"></p>
+            <p id="sig-aviso"></p>
+          </div>
+          <button type="button" class="boton principal" id="sig-cerrar">Cerrar y seguir</button>
+        </section>
         <div class="controles">
           <button type="button" class="boton" id="repetir">Repetir línea</button>
           <button type="button" class="boton" id="retroceder">Atrás 5 s</button>
@@ -132,7 +147,7 @@
 
     <section class="pantalla" id="pantalla-final" hidden>
       <h1 tabindex="-1" id="final-titulo"></h1>
-      <dl class="cifras">
+      <dl class="cifras" id="final-cifras">
         <div><dt>Puntaje</dt><dd id="final-puntos"></dd></div>
         <div><dt>Aciertos</dt><dd id="final-porcentaje"></dd></div>
       </dl>

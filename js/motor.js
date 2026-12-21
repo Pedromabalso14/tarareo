@@ -18,6 +18,7 @@ export class Motor {
     this.activa = -1;      // línea resaltada
     this.esperando = -1;   // línea que terminó sin respuesta
     this.sincronizando = false;
+    this.leyendo = false;  // hay un significado abierto
     this.terminado = false;
     this.salto = null;     // salto del video en curso
     this.continuarEn = null;
@@ -40,7 +41,7 @@ export class Motor {
 
   /** Se llama varias veces por segundo. */
   tick() {
-    if (this.terminado || this.sincronizando) return;
+    if (this.terminado || this.sincronizando || this.leyendo) return;
     const rep = this.reproductor;
 
     if (this.continuarEn !== null) { // breve espera para leer la corrección
@@ -72,7 +73,7 @@ export class Motor {
       this.#mover(p, p);
       return;
     }
-    if (fin || (!this.pendientes.some((x) => x.length) && t > this.lineas.at(-1).fin + 0.5)) {
+    if (fin || (this.huecos.length && !this.pendientes.some((x) => x.length) && t > this.lineas.at(-1).fin + 0.5)) {
       this.terminar();
       return;
     }
