@@ -1,0 +1,482 @@
+// Une las pantallas con la lógica. Todo texto externo entra con textContent.
+import { MARGEN_DURACION, buscarLetras, datosVideo, ordenarLetras } from "./letras.js";
+import { leerLRC } from "./lrc.js";
+import { NIVELES, crearEjercicio } from "./ejercicio.js";
+import { normalizar, presentar } from "./texto.js";
+import { Motor } from "./motor.js";
+import { Reproductor, idDeYouTube } from "./reproductor.js";
+import { guardarDesfase, leerDesfase } from "./almacen.js";
+
+const $ = (id) => document.getElementById(id);
+const crear = (etiqueta, clase, texto) => {
+  const e = document.createElement(etiqueta);
+  if (clase) e.className = clase;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+};
+const decir = (elemento, texto) => { elemento.textContent = texto; elemento.hidden = !texto; };
+
+const eleccion = { videoId: null, video: null, lineas: null, duracion: 0 };
+let muestra = null; // video pequeño del paso 2
+let partida = null; // { motor, reproductor, reloj, ... } mientras se juega
+let turno = 0;      // descarta respuestas de búsquedas o videos ya abandonados
+
+// ---------- Navegación ----------
+function mostrar(nombre) {
+  for (const p of ["inicio", "letra", "config", "juego", "final"]) $(`pantalla-${p}`).hidden = p !== nombre;
+  $("salir").hidden = nombre !== "juego";
+  $("titulo-cancion").textContent = ["config", "juego", "final"].includes(nombre)
+    ? [eleccion.video?.cancion, eleccion.video?.artista].filter(Boolean).join(", ") : "";
+  window.scrollTo(0, 0);
+  document.querySelector(`#pantalla-${nombre} h1`)?.focus();
+}
+function cerrarPartida() {
+  turno++;
+  muestra?.destruir();
+  muestra = null;
+  $("muestra").replaceChildren();
+  if (!partida) return;
+  clearInterval(partida.reloj);
+  clearTimeout(partida.bloqueo);
+  partida.reproductor?.destruir();
+  $("video").replaceChildren();
+  partida = null;
+}
+function ir(nombre) { cerrarPartida(); mostrar(nombre); }
+for (const b of document.querySelectorAll("[data-ir]")) b.addEventListener("click", () => {
+  ir(b.dataset.ir);
+  if (b.dataset.ir === "letra") buscar();
+});
+$("ir-inicio").addEventListener("click", () => ir("inicio"));
+
+// ---------- Paso 1: enlace y canción ----------
+const ENLACE_MALO = "Ese enlace no parece de un video de YouTube. Cópialo desde la barra del navegador o el botón Compartir.";
+$("form-buscar").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const videoId = idDeYouTube($("enlace").value);
+  decir($("error-inicio"), videoId ? "" : ENLACE_MALO);
+  if (!videoId) return $("enlace").focus();
+  Object.assign(eleccion, { videoId, video: null });
+  $("nombre").value = "";
+  ir("letra");
+  buscar();
+});
+
+// ---------- Paso 2: elegir la letra ----------
+const minutos = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}` : "");
+
+/** Muestra el video en pequeño y devuelve su duración (0 si no se pudo saber). */
+function medirVideo(mio) {
+  return new Promise((listo) => {
+    setTimeout(() => listo(0), 12000);
+    Reproductor.crear($("muestra"), eleccion.videoId, {
+      alListo: async (r) => {
+        for (let i = 0; i < 20 && !r.duracion(); i++) await new Promise((s) => setTimeout(s, 150));
+        listo(r.duracion());
+      },
+      alError: () => listo(0), alEstado: () => {},
+    }).then((r) => { if (mio === turno) muestra = r; else r.destruir(); }, () => listo(0));
+  });
+}
+
+/** Con "nombre" busca ese texto; sin él, usa el título del video. */
+async function buscar(nombre = "") {
+  cerrarPartida();
+  const mio = turno;
+  $("resultados").replaceChildren();
+  $("reintentar").hidden = true;
+  $("lrc-propio").open = $("otro-nombre").open = false;
+  decir($("error-lrc"), "");
+  const estado = $("estado-busqueda");
+  const informar = (texto, error) => { estado.className = error ? "aviso error" : "aviso"; estado.textContent = texto; };
+  informar("Buscando la letra de tu video…");
+  try {
+    const medida = medirVideo(mio);
+    if (!eleccion.video) {
+      const video = await datosVideo(eleccion.videoId);
+      if (mio !== turno) return;
+      eleccion.video = video;
+    }
+    if (!$("nombre").value) $("nombre").value = `${eleccion.video.artista} ${eleccion.video.cancion}`.trim();
+    const consulta = nombre ? { titulo: nombre } : eleccion.video;
+    const [encontradas, duracion] = await Promise.all([buscarLetras(consulta), medida]);
+    if (mio !== turno) return;
+    const letras = ordenarLetras(encontradas, duracion, nombre ? { cancion: nombre } : eleccion.video);
+    const mejor = letras[0];
+    if (mejor?.coincide) informar("Encontramos una letra que dura lo mismo que tu video.");
+    else if (mejor?.lineas.length && mejor.relevante && duracion) {
+      informar("Ninguna letra dura lo mismo que tu video, así que puede no coincidir. Para jugar mejor, prueba con el video oficial o el audio original.", true);
+    } else if (mejor?.lineas.length && mejor.relevante) {
+      informar("No pudimos medir tu video. Elige la versión cuya duración se parezca más.");
+    } else {
+      informar(mejor && mejor.relevante
+        ? "Encontramos la letra, pero sin tiempos, y así no se puede sincronizar. Prueba otro nombre o usa tu propio archivo LRC."
+        : "No encontramos esta letra. Prueba escribiendo el artista y la canción, o usa tu propio archivo LRC.", true);
+      $("otro-nombre").open = true;
+    }
+    const visibles = letras.filter((l) => l.relevante).slice(0, 8);
+    $("resultados").append(...visibles.map((l, i) => tarjetaResultado(l, i === 0 && l.coincide)));
+  } catch (error) {
+    if (mio !== turno) return;
+    informar(error.message, true);
+    $("reintentar").hidden = Boolean(error.video);
+  }
+}
+$("reintentar").addEventListener("click", () => buscar());
+$("form-nombre").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const nombre = $("nombre").value.trim();
+  if (nombre) buscar(nombre); else $("nombre").focus();
+});
+
+function tarjetaResultado(letra, recomendada) {
+  const li = crear("li"), b = crear("button", recomendada ? "resultado recomendada" : "resultado");
+  const dif = letra.diferencia;
+  const nota = !letra.lineas.length ? "Sin tiempos: no se puede usar" : recomendada ? "Recomendada para tu video"
+    : dif === null || letra.coincide ? "" : `Otra grabación: dura ${minutos(Math.abs(dif))} ${dif > 0 ? "más" : "menos"} que tu video`;
+  b.type = "button";
+  b.disabled = !letra.lineas.length;
+  b.append(crear("b", "", letra.cancion), crear("span", "duracion", minutos(letra.duracion)),
+    crear("span", "", [letra.artista, letra.album].filter(Boolean).join(" · ")));
+  if (nota) b.append(crear("span", "nota", nota));
+  b.addEventListener("click", () => usarLetra(letra.lineas, letra.duracion));
+  li.append(b);
+  return li;
+}
+
+$("lrc-archivo").addEventListener("change", async (e) => {
+  const archivo = e.target.files[0];
+  if (!archivo) return;
+  if (archivo.size > 1_000_000) return decir($("error-lrc"), "El archivo es demasiado grande para ser una letra LRC.");
+  try { $("lrc-texto").value = await archivo.text(); decir($("error-lrc"), ""); }
+  catch { decir($("error-lrc"), "No se pudo leer el archivo."); }
+});
+$("usar-lrc").addEventListener("click", () => {
+  const lineas = leerLRC($("lrc-texto").value);
+  decir($("error-lrc"), lineas.length ? ""
+    : "No encontramos tiempos en ese texto. Cada línea debe empezar así: [00:12.50]");
+  if (lineas.length) usarLetra(lineas, 0);
+});
+function usarLetra(lineas, duracion) {
+  Object.assign(eleccion, { lineas, duracion });
+  ir("config");
+}
+
+// ---------- Paso 3: modo y nivel ----------
+Object.entries(NIVELES).forEach(([clave, n], i) => {
+  const label = crear("label", "opcion-radio"), radio = crear("input"), texto = crear("span");
+  Object.assign(radio, { type: "radio", name: "nivel", value: clave, defaultChecked: i === 0 });
+  texto.append(crear("b", "", n.nombre), n.detalle);
+  label.append(radio, texto);
+  $("niveles").append(label);
+});
+$("form-config").addEventListener("submit", (e) => { e.preventDefault(); empezar(); });
+$("otra-vez").addEventListener("click", () => empezar());
+
+// ---------- Juego ----------
+async function empezar() {
+  cerrarPartida();
+  const mio = turno;
+  const config = new FormData($("form-config"));
+  const nivel = config.get("nivel"), modo = config.get("modo");
+  const ejercicio = crearEjercicio(eleccion.lineas, nivel);
+  const p = partida = { modo, intentos: 0, ejercicio, motor: null, reproductor: null, bloqueo: 0, vistos: new Map(), lineasDOM: [] };
+  mostrar("juego");
+  $("error-video").hidden = true;
+  $("panel-sincronizar").hidden = true;
+  $("ajuste").hidden = false;
+  mostrarVelocidad(1);
+  mostrarDesfase(leerDesfase(eleccion.videoId, eleccion.lineas) ?? 0);
+  pintarLetra(p);
+  $("marcador").textContent = "";
+  $("opciones").replaceChildren();
+  $("opciones").hidden = modo === "escritura";
+  $("escritura").hidden = $("pista").hidden = modo !== "escritura";
+  $("respuesta").value = "";
+  $("contexto").textContent = "";
+  activarControles(false);
+  mensaje("Cargando el video…");
+
+  try {
+    const reproductor = await Reproductor.crear($("video"), eleccion.videoId, {
+      alListo: (r) => { if (mio === turno) iniciar(p, r); },
+      alError: (texto) => { if (mio === turno) fallaVideo(texto); },
+      alEstado: (estado) => {
+        if (mio !== turno) return;
+        $("pausa").textContent = estado === "suena" ? "Pausar" : "Continuar";
+        if (estado === "suena") revisarDuracion(p);
+      },
+    });
+    if (mio !== turno) return reproductor.destruir();
+    p.reproductor = reproductor;
+  } catch (error) {
+    if (mio === turno) fallaVideo(error.message);
+  }
+}
+
+function iniciar(p, reproductor) {
+  p.reproductor = reproductor;
+  p.motor = new Motor({
+    ejercicio: p.ejercicio, reproductor, desfase: leerDesfase(eleccion.videoId, eleccion.lineas) ?? 0,
+    alCambiar: () => pintar(p), alAvisar: (t) => mensaje(t), alTerminar: mostrarFinal,
+  });
+  activarControles(true);
+  mensaje("Si el video no empieza solo, pulsa Continuar.");
+  $("pausa").textContent = "Continuar";
+  pintar(p);
+  reproductor.reproducir();
+  p.reloj = setInterval(() => p.motor.tick(), 100);
+}
+
+function fallaVideo(texto) {
+  if (partida.reloj) clearInterval(partida.reloj);
+  activarControles(false);
+  $("opciones").replaceChildren();
+  mensaje("El juego empezará cuando el video funcione.");
+  $("error-video-texto").textContent = texto;
+  $("otro-enlace").value = "";
+  $("error-video").hidden = false;
+}
+$("error-video").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = idDeYouTube($("otro-enlace").value);
+  if (!id) { $("error-video-texto").textContent = ENLACE_MALO; return; }
+  eleccion.videoId = id;
+  $("enlace").value = `https://www.youtube.com/watch?v=${id}`;
+  // Otro video puede durar distinto: se vuelve a buscar la letra adecuada.
+  eleccion.video = null;
+  ir("letra");
+  buscar();
+});
+
+function revisarDuracion(p) {
+  if (p.avisoDuracion) return;
+  p.avisoDuracion = true;
+  const video = p.reproductor.duracion();
+  const dif = video && eleccion.duracion ? video - eleccion.duracion : 0;
+  if (Math.abs(dif) > MARGEN_DURACION && leerDesfase(eleccion.videoId, eleccion.lineas) === null) {
+    // Son grabaciones distintas: primero hay que marcar dónde empieza la voz.
+    abrirSincronizacion(p.motor, p);
+    mensaje("Esta letra es de otra grabación. Primero vamos a sincronizarla.");
+  } else mensaje("Escucha con atención.");
+}
+
+function mensaje(texto, clase = "") { $("mensaje").textContent = texto; $("mensaje").className = clase; }
+
+function activarControles(si) {
+  for (const id of ["repetir", "retroceder", "pausa", "velocidad", "saltar", "pista", "comprobar", "desfase-menos", "desfase-mas", "sincronizar"]) $(id).disabled = !si;
+}
+
+function pintarLetra(p) {
+  p.lineasDOM = p.ejercicio.lineas.map((linea) => {
+    const div = crear("p", "linea");
+    for (const trozo of linea.trozos) {
+      if (!trozo.hueco) { div.append(trozo.esPalabra ? crear("span", "palabra", trozo.texto) : trozo.texto); continue; }
+      const s = crear("span", "hueco", "\u00a0");
+      s.setAttribute("aria-label", "palabra oculta");
+      p.vistos.set(trozo.hueco, s);
+      div.append(s);
+    }
+    return div;
+  });
+  $("letra").replaceChildren(...p.lineasDOM);
+  $("letra").scrollTop = 0;
+}
+
+function pintar(p) {
+  const { motor } = p;
+  const actual = motor.huecoActual();
+  for (const [h, s] of p.vistos) {
+    s.className = `hueco ${h.estado === "pendiente" ? (h === actual ? "actual" : "") : h.estado}`;
+    if (h.estado === "pendiente" && h.pista) s.textContent = `${h.pista}…`;
+    if (h.estado !== "pendiente" && s.textContent !== h.palabra) { s.textContent = h.palabra; s.removeAttribute("aria-label"); }
+  }
+  if (p.activaPintada !== motor.activa) {
+    p.lineasDOM[p.activaPintada]?.classList.remove("activa");
+    const linea = p.lineasDOM[motor.activa];
+    linea?.classList.add("activa");
+    p.activaPintada = motor.activa;
+    if (linea) {
+      const caja = $("letra");
+      caja.scrollTo({ top: linea.offsetTop - (caja.clientHeight - linea.offsetHeight) / 2,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
+  }
+  if (motor.esperando >= 0 && p.esperandoPintada !== motor.esperando) mensaje("¿Qué palabra falta? El video te espera.");
+  if (p.modo === "escritura") pintarContexto(p);
+  p.esperandoPintada = motor.esperando;
+  const r = motor.resumen();
+  $("marcador").textContent = `${r.puntos} puntos, ${r.respondidos} de ${r.total}`;
+  if (!p.bloqueo) pintarOpciones(p, actual);
+}
+
+/** En celular el teclado tapa la letra: se repite la línea actual junto al campo. */
+function pintarContexto(p) {
+  const linea = p.ejercicio.lineas[p.motor.activa];
+  $("contexto").textContent = (linea?.trozos ?? []).map(({ hueco: h, texto }) =>
+    (h?.estado === "pendiente" ? (h.pista ? `${h.pista}___` : "____") : texto)).join("");
+}
+
+function pintarEscritura(p, hueco) {
+  $("pista").disabled = !hueco || Boolean(hueco.pista);
+  $("comprobar").disabled = !hueco;
+  $("respuesta").placeholder = hueco ? (hueco.pista ? `Empieza por ${hueco.pista}` : "") : "Aquí no falta nada, escucha";
+  if (p.huecoPintado === hueco) return;
+  p.huecoPintado = hueco;
+  p.intentos = 0;
+  $("escritura").className = "escritura";
+  // Con teclado físico se puede escribir enseguida; en celular no se abre el teclado sin permiso.
+  if (hueco && matchMedia("(pointer: fine)").matches && $("panel-sincronizar").hidden) $("respuesta").focus({ preventScroll: true });
+}
+
+function pintarOpciones(p, hueco) {
+  $("saltar").disabled = !hueco;
+  if (p.modo === "escritura") return pintarEscritura(p, hueco);
+  if (p.huecoPintado === hueco && $("opciones").childElementCount) return;
+  p.huecoPintado = hueco;
+  $("opciones").replaceChildren(...(hueco ? hueco.opciones.map((texto) => {
+    const b = crear("button", "opcion", texto);
+    b.lang = "en";
+    b.type = "button";
+    b.addEventListener("click", () => responder(p, texto));
+    return b;
+  }) : [crear("p", "sin-hueco", "Aquí no falta nada. Escucha y sigue la letra.")]));
+}
+
+function responder(p, texto) {
+  if (p.bloqueo || !p.motor) return;
+  // Lo que se responde es lo que está en pantalla, aunque la línea acabe de cambiar.
+  const hueco = p.huecoPintado;
+  if (!hueco || p.motor.huecoActual() !== hueco) return;
+  if (p.modo === "escritura" && texto !== null) {
+    if (!normalizar(texto)) return mensaje("Escribe una palabra, pide una pista o sáltala.");
+    if (normalizar(texto) !== normalizar(hueco.palabra) && ++p.intentos < 2) {
+      $("escritura").className = "escritura mal";
+      $("respuesta").select();
+      return mensaje(`No es «${texto}». Te queda un intento.`, "mal");
+    }
+  }
+  p.bloqueo = -1; // evita que pintar() cambie las opciones antes de mostrar la corrección
+  const acierto = texto !== null && normalizar(texto) === normalizar(hueco.palabra);
+  p.motor.resolver(acierto, texto);
+  const correcta = presentar(hueco.palabra);
+  if (acierto) mensaje(p.motor.racha >= 3 ? `¡Bien! Llevas ${p.motor.racha} seguidas.` : "¡Correcto!", "bien");
+  else mensaje(texto === null ? `Saltada. Era «${correcta}».` : `Era «${correcta}», no «${texto}».`, "mal");
+  for (const b of $("opciones").querySelectorAll("button")) {
+    b.disabled = true;
+    if (normalizar(b.textContent) === normalizar(hueco.palabra)) b.classList.add("bien");
+    else if (b.textContent === texto) b.classList.add("mal");
+  }
+  $("saltar").disabled = $("pista").disabled = $("comprobar").disabled = true;
+  if (p.modo === "escritura") {
+    $("escritura").className = `escritura ${acierto ? "bien" : "mal"}`;
+    $("respuesta").value = ""; // el campo sigue activo para que no se cierre el teclado del celular
+    $("respuesta").placeholder = correcta;
+  }
+  p.bloqueo = setTimeout(() => { p.bloqueo = 0; pintarOpciones(p, p.motor.huecoActual()); }, acierto ? 450 : 1400);
+}
+
+// ---------- Controles ----------
+const conMotor = (accion) => () => { if (partida?.motor) accion(partida.motor, partida); };
+$("saltar").addEventListener("click", conMotor((m, p) => responder(p, null)));
+$("escritura").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (partida?.motor?.huecoActual()) responder(partida, $("respuesta").value.trim());
+});
+$("pista").addEventListener("click", conMotor((m) => {
+  const letra = m.pedirPista();
+  if (!letra) return;
+  mensaje(`Empieza por «${letra}». Ahora vale la mitad.`);
+  $("respuesta").focus({ preventScroll: true });
+}));
+// Tocar estos botones no debe cerrar el teclado del celular.
+for (const id of ["comprobar", "pista", "saltar"]) {
+  $(id).addEventListener("pointerdown", (e) => { if (document.activeElement === $("respuesta")) e.preventDefault(); });
+  $(id).addEventListener("mousedown", (e) => { if (document.activeElement === $("respuesta")) e.preventDefault(); });
+}
+$("repetir").addEventListener("click", conMotor((m) => m.repetirLinea()));
+$("retroceder").addEventListener("click", conMotor((m) => m.retroceder(5)));
+$("pausa").addEventListener("click", conMotor((m) => m.alternarPausa()));
+
+function mostrarVelocidad(v) {
+  $("velocidad").textContent = `Velocidad ${v}x`;
+  $("velocidad").setAttribute("aria-pressed", String(v !== 1));
+}
+$("velocidad").addEventListener("click", conMotor((m, p) => {
+  p.velocidad = p.velocidad === 0.75 ? 1 : 0.75;
+  p.reproductor.velocidad(p.velocidad);
+  mostrarVelocidad(p.velocidad);
+}));
+
+function mostrarDesfase(s) {
+  $("desfase").textContent = `${s > 0 ? "+" : ""}${s.toLocaleString("es")} s`;
+}
+function guardarAjuste(m) {
+  mostrarDesfase(m.desfase);
+  if (!guardarDesfase(eleccion.videoId, eleccion.lineas, m.desfase)) mensaje("El ajuste funciona, pero tu navegador no permite guardarlo.");
+}
+const mover = (cambio) => conMotor((m) => { m.cambiarDesfase(m.desfase + cambio); guardarAjuste(m); });
+$("desfase-menos").addEventListener("click", mover(-0.5));
+$("desfase-mas").addEventListener("click", mover(0.5));
+
+function panelSincronizar(abierto) {
+  $("panel-sincronizar").hidden = !abierto;
+  $("ajuste").hidden = abierto;
+  for (const id of ["repetir", "retroceder", "saltar", "pista", "comprobar"]) $(id).disabled = abierto;
+  for (const b of $("opciones").children) b.disabled = abierto;
+}
+function abrirSincronizacion(m, p) {
+  $("primera-linea").textContent = p.ejercicio.lineas[0].trozos
+    .map((t) => (t.hueco?.estado === "pendiente" ? "____" : t.texto)).join("");
+  m.empezarSincronizacion();
+  panelSincronizar(true);
+  $("marcar").focus();
+}
+$("sincronizar").addEventListener("click", conMotor(abrirSincronizacion));
+$("marcar").addEventListener("click", conMotor((m) => {
+  panelSincronizar(false);
+  m.marcarPrimeraLinea();
+  guardarAjuste(m);
+  mensaje("Listo, la letra quedó ajustada a este video.");
+}));
+$("cancelar-sinc").addEventListener("click", conMotor((m, p) => {
+  panelSincronizar(false);
+  m.cancelarSincronizacion();
+  pintar(p);
+}));
+
+document.addEventListener("keydown", (e) => {
+  if (!partida || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (/^[1-4]$/.test(e.key)) $("opciones").children[e.key - 1]?.click();
+});
+
+// ---------- Final ----------
+$("salir").addEventListener("click", () => {
+  const m = partida?.motor;
+  if (m && m.resumen().respondidos) m.terminar(); else ir("config");
+});
+
+function mostrarFinal(r) {
+  ir("final");
+  $("final-titulo").textContent = !r.respondidos ? "La canción terminó"
+    : r.porcentaje >= 90 ? "¡Te la sabes!" : r.porcentaje >= 60 ? "¡Buen oído!" : "Buen comienzo";
+  $("final-puntos").textContent = r.puntos;
+  $("final-porcentaje").textContent = `${r.porcentaje} %`;
+  $("final-detalle").textContent = `Acertaste ${r.aciertos} de ${r.respondidos} palabras respondidas.`
+    + (r.pistas ? ` Usaste ${r.pistas} ${r.pistas === 1 ? "pista" : "pistas"}.` : "")
+    + (r.respondidos < r.total ? ` Quedaron ${r.total - r.respondidos} sin jugar.` : "");
+  const unicas = new Map();
+  for (const h of r.falladas) {
+    const n = normalizar(h.palabra);
+    const x = unicas.get(n) ?? { palabra: presentar(h.palabra), dichas: new Set() };
+    x.dichas.add(h.estado === "saltada" ? "saltada" : `respondiste «${h.respuesta}»`);
+    unicas.set(n, x);
+  }
+  $("final-falladas").hidden = !unicas.size;
+  $("lista-falladas").replaceChildren(...[...unicas.values()].map((x) => {
+    const li = crear("li"), b = crear("b", "", x.palabra);
+    b.lang = "en";
+    li.append(b, crear("span", "", [...x.dichas].join(", ")));
+    return li;
+  }));
+}

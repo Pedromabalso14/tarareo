@@ -1,0 +1,151 @@
+// Ejecutar con: node --test pruebas/pruebas.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { leerLRC } from "../js/lrc.js";
+import { dividir, normalizar } from "../js/texto.js";
+import { crearDistractores, crearEjercicio } from "../js/ejercicio.js";
+import { idDeYouTube } from "../js/reproductor.js";
+import { ordenarLetras, separarTitulo } from "../js/letras.js";
+import { Motor } from "../js/motor.js";
+
+const LRC = readFileSync(new URL("./cancion-inventada.lrc", import.meta.url), "utf8");
+const lineas = leerLRC(LRC);
+
+test("lee tiempos, finales vacíos, marcas repetidas y offset", () => {
+  assert.equal(lineas.length, 8);
+  assert.deepEqual([lineas[0].t, lineas[0].fin, lineas[3].fin], [2, 6, 18]);
+  const r = leerLRC("[offset:500]\n[00:10.5][00:20.50]hi <00:11.0>there\r\nsin tiempo\n[01:02:25]bye");
+  assert.deepEqual(r.map((l) => [l.t, l.texto]), [[10, "hi there"], [20, "hi there"], [61.75, "bye"]]);
+  assert.equal(leerLRC("solo texto").length, 0);
+});
+
+test("separa y normaliza palabras", () => {
+  const p = (s) => dividir(s).filter((x) => x.esPalabra).map((x) => x.texto);
+  assert.deepEqual(p("Don’t stop singin' (oh-oh), 'baby'!"), ["Don’t", "stop", "singin'", "oh", "oh", "baby"]);
+  assert.equal(dividir("(Hey) you!").map((x) => x.texto).join(""), "(Hey) you!");
+  assert.equal(normalizar("DON’T!"), normalizar("don't"));
+});
+
+test("cantidad y reparto de huecos por nivel", () => {
+  const larga = Array.from({ length: 10 }, (_, k) => lineas.map((l) => ({ ...l, t: l.t + 40 * k, fin: l.fin + 40 * k }))).flat();
+  for (const [nivel, parte] of [["principiante", 0.1], ["intermedio", 0.25], ["avanzado", 0.45], ["experto", 1]]) {
+    const e = crearEjercicio(larga, nivel);
+    assert.equal(e.huecos.length, Math.round(e.totalPalabras * parte), nivel);
+    for (let k = 0; k < 10; k++) assert.ok(e.huecos.some((h) => h.linea >= k * 8 && h.linea < k * 8 + 8), `${nivel} parte ${k}`);
+    if (nivel === "principiante") assert.ok(e.huecos.every((h) => normalizar(h.palabra).length <= 5));
+  }
+});
+
+test("4 opciones distintas con una sola correcta", () => {
+  for (const h of crearEjercicio(lineas, "experto").huecos) {
+    assert.equal(new Set(h.opciones.map(normalizar)).size, 4);
+    assert.equal(h.opciones.filter((o) => normalizar(o) === normalizar(h.palabra)).length, 1);
+  }
+  const d = crearDistractores([]);
+  for (const p of ["99", "0", "I", "supercalifragilisticexpialidocious", "ñandú"]) assert.equal(new Set(d(p)).size, 3);
+  assert.ok(!d("their").includes("there"));
+});
+
+test("enlaces de YouTube", () => {
+  const id = "aqz-KE-bpKQ";
+  for (const u of [`https://www.youtube.com/watch?v=${id}&t=3s`, `youtu.be/${id}?si=x`, `https://m.youtube.com/watch?app=x&v=${id}`,
+    `https://youtube.com/shorts/${id}`, `https://music.youtube.com/watch?v=${id}`, id]) assert.equal(idDeYouTube(u), id, u);
+  for (const u of ["", "hola", "https://vimeo.com/1", "https://youtube.com/watch?v=corto", `https://malo.com/watch?v=${id}`]) assert.equal(idDeYouTube(u), null, u);
+});
+
+test("separa artista y canción del título del video", () => {
+  const casos = [["Wham! - Last Christmas (Official Video)", "WhamVEVO", "Wham!", "Last Christmas"],
+    ["Paper Boat", "Tarareo - Topic", "Tarareo", "Paper Boat"],
+    ["Ana – River (Live) [Official Music Video] ft. Leo", "x", "Ana", "River (Live)"],
+    ["Ana - River (Lyrics) | Letra en español", "x", "Ana", "River"], ["Ana: River", "x", "Ana", "River"]];
+  for (const [t, canal, artista, cancion] of casos) assert.deepEqual(separarTitulo(t, canal), { artista, cancion });
+});
+
+test("elige la letra que dura como el video y descarta la mal sincronizada", () => {
+  const con = (duracion, mover, nombre) => ({ duracion, nombre, cancion: "Paper Boat", artista: "Tarareo",
+    lineas: lineas.map((l) => ({ ...l, t: l.t + mover })) });
+  const r = ordenarLetras([con(400, 0, "remix"), con(201, 9, "mala"), con(200, 0, "buena"), con(202, 0.3, "parecida"),
+    { ...con(200, 0, "otra"), cancion: "Nada que ver", artista: "Nadie" }], 200, { artista: "Tarareo", cancion: "Paper Boat" });
+  assert.ok(["buena", "parecida"].includes(r[0].nombre));
+  assert.deepEqual(r.slice(2).map((l) => l.nombre), ["mala", "remix", "otra"]);
+});
+
+// Video simulado: el reloj avanza a mano.
+function partida(nivel = "experto", desfase = 0, duracion = 60) {
+  let reloj = 0, pos = 0, est = "suena", fin = null;
+  const avisos = [];
+  const reproductor = { tiempo: () => pos, estado: () => est, reproducir: () => { est = "suena"; },
+    pausar: () => { if (est !== "fin") est = "pausa"; }, buscar: (s) => { pos = s; est = "suena"; } };
+  const m = new Motor({ ejercicio: crearEjercicio(lineas, nivel), reproductor, desfase, ahora: () => reloj,
+    alAvisar: (a) => avisos.push(a), alTerminar: (r) => { fin = r; } });
+  const avanzar = (s) => { for (let i = 0; i < s * 10; i++) {
+    reloj += 100; if (est === "suena") pos += 0.1; if (pos >= duracion) est = "fin"; m.tick(); } };
+  return { m, avanzar, avisos, reproductor, mover: (s) => { pos = s; }, get fin() { return fin; } };
+}
+const responder = (m) => m.resolver(true, m.huecoActual().palabra);
+
+test("pausa al final de la línea y continúa al responder todo", () => {
+  const { m, avanzar, reproductor } = partida();
+  avanzar(10);
+  assert.equal(reproductor.estado(), "pausa");
+  assert.equal(m.esperando, 0);
+  assert.ok(Math.abs(reproductor.tiempo() - 6) < 0.15);
+  while (m.huecoActual()) responder(m);
+  avanzar(1);
+  assert.equal(reproductor.estado(), "suena");
+  assert.equal(m.activa, 1);
+});
+
+test("desfase, repetir, retroceder 5 s y saltar", () => {
+  const { m, avanzar, reproductor } = partida("experto", 3);
+  avanzar(20);
+  assert.ok(Math.abs(reproductor.tiempo() - 9) < 0.15);
+  m.repetirLinea();
+  assert.equal(reproductor.tiempo(), 5);
+  assert.equal(reproductor.estado(), "suena");
+  avanzar(20);
+  m.retroceder(5);
+  assert.ok(Math.abs(reproductor.tiempo() - 4) < 0.15);
+  avanzar(20);
+  assert.equal(m.saltarPalabra().estado, "saltada");
+  assert.equal(m.resumen().aciertos, 0);
+});
+
+test("la pista revela la primera letra y vale la mitad", () => {
+  const { m, avanzar } = partida();
+  avanzar(10);
+  const h = m.huecoActual();
+  assert.equal(m.pedirPista(), h.palabra[0].toLowerCase());
+  responder(m);
+  assert.equal(m.puntos, 50);
+  assert.equal(m.resumen().pistas, 1);
+});
+
+test("adelantar el video no evita las palabras pendientes", () => {
+  const { m, avanzar, avisos, mover, reproductor } = partida();
+  avanzar(3); mover(30); avanzar(0.2);
+  assert.equal(m.activa, 0);
+  assert.equal(avisos.length, 1);
+  assert.ok(reproductor.tiempo() < 3);
+});
+
+test("partida completa y puntaje; también si el video es más corto", () => {
+  for (const [nivel, duracion] of [["experto", 60], ["principiante", 60], ["experto", 24]]) {
+    const p = partida(nivel, 0, duracion);
+    for (let i = 0; i < 2000 && !p.fin; i++) { p.avanzar(0.5); if (p.m.huecoActual()) responder(p.m); }
+    assert.ok(p.fin, `${nivel} ${duracion}`);
+    assert.equal(p.fin.porcentaje, 100);
+    if (duracion === 60) assert.equal(p.fin.aciertos, p.fin.total); else assert.ok(p.fin.respondidos < p.fin.total);
+  }
+});
+
+test("sincronizar marcando la primera línea", () => {
+  const { m, avanzar, reproductor } = partida();
+  m.empezarSincronizacion();
+  avanzar(12);
+  assert.equal(reproductor.estado(), "suena");
+  m.marcarPrimeraLinea();
+  assert.equal(m.desfase, 9.8);
+  assert.ok(Math.abs(reproductor.tiempo() - 11.8) < 0.01);
+});

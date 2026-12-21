@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="description" content="Aprende inglés completando la letra de tus canciones favoritas.">
+  <title>Tarareo: aprende inglés con canciones</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d2b64'/%3E%3Cpath d='M12 23V8l12-3v15' fill='none' stroke='%23ffc933' stroke-width='3'/%3E%3Ccircle cx='9' cy='23' r='4' fill='%23ffc933'/%3E%3Ccircle cx='21' cy='20' r='4' fill='%23ffc933'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Lilita+One&display=swap">
+  <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+  <header class="cabecera">
+    <button type="button" class="marca" id="ir-inicio">Tarareo</button>
+    <p id="titulo-cancion" class="titulo-cancion"></p>
+    <button type="button" class="boton-texto" id="salir" hidden>Terminar</button>
+  </header>
+
+  <main>
+    <noscript><p class="aviso error">Tarareo necesita JavaScript para funcionar. Actívalo en tu navegador.</p></noscript>
+
+    <section class="pantalla" id="pantalla-inicio">
+      <h1 tabindex="-1">Aprende inglés con la canción que quieras</h1>
+      <p class="bajada">Escucha, completa las palabras que faltan y mira cuánto entendiste.</p>
+      <form id="form-buscar" class="tarjeta" novalidate>
+        <label for="enlace">Enlace de YouTube</label>
+        <input id="enlace" type="text" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="error-inicio">
+        <p id="error-inicio" class="aviso error" role="alert" hidden></p>
+        <button type="submit" class="boton principal" id="buscar">Buscar letra</button>
+      </form>
+    </section>
+
+    <section class="pantalla" id="pantalla-letra" hidden>
+      <h1 tabindex="-1">Elige la letra</h1>
+      <p id="estado-busqueda" class="aviso" role="status"></p>
+      <button type="button" class="boton" id="reintentar" hidden>Volver a buscar</button>
+      <div id="muestra" class="video muestra"></div>
+      <ul id="resultados" class="resultados"></ul>
+      <details id="otro-nombre" class="tarjeta">
+        <summary>Buscar con otro nombre</summary>
+        <form id="form-nombre" novalidate>
+          <label for="nombre">Artista y canción</label>
+          <div class="fila"><input id="nombre" type="text" autocomplete="off"><button type="submit" class="boton">Buscar</button></div>
+        </form>
+      </details>
+      <details id="lrc-propio" class="tarjeta">
+        <summary>Usar mi propia letra LRC</summary>
+        <p>Un archivo LRC tiene el tiempo delante de cada línea, así: <code>[00:12.50]Hello my friend</code></p>
+        <label for="lrc-archivo">Abrir archivo .lrc</label>
+        <input type="file" id="lrc-archivo" accept=".lrc,.txt,text/plain">
+        <label for="lrc-texto">O pega el texto aquí</label>
+        <textarea id="lrc-texto" rows="6" spellcheck="false"></textarea>
+        <p id="error-lrc" class="aviso error" role="alert" hidden></p>
+        <button type="button" class="boton principal" id="usar-lrc">Usar esta letra</button>
+      </details>
+      <button type="button" class="boton-texto" data-ir="inicio">Volver</button>
+    </section>
+
+    <section class="pantalla" id="pantalla-config" hidden>
+      <h1 tabindex="-1">¿Cómo quieres jugar?</h1>
+      <form id="form-config">
+        <fieldset>
+          <legend>Modo</legend>
+          <label class="opcion-radio"><input type="radio" name="modo" value="seleccion" checked><span><b>Selección</b>Elige entre 4 palabras</span></label>
+          <label class="opcion-radio"><input type="radio" name="modo" value="escritura"><span><b>Escritura</b>Escribe la palabra que escuchas</span></label>
+        </fieldset>
+        <fieldset id="niveles"><legend>Nivel</legend></fieldset>
+        <button type="submit" class="boton principal">Empezar a jugar</button>
+      </form>
+      <button type="button" class="boton-texto" data-ir="letra">Volver</button>
+    </section>
+
+    <section id="pantalla-juego" class="juego" hidden aria-label="Juego">
+      <div class="zona-video">
+        <div id="video" class="video"></div>
+        <form id="error-video" class="aviso error" hidden novalidate>
+          <p id="error-video-texto" role="alert"></p>
+          <label for="otro-enlace">Otro enlace de YouTube</label>
+          <div class="fila"><input id="otro-enlace" type="text" inputmode="url" autocomplete="off"><button class="boton" type="submit">Usar enlace</button></div>
+        </form>
+      </div>
+
+      <div class="zona-letra">
+        <div id="letra" class="letra" lang="en" tabindex="0" aria-label="Letra de la canción"></div>
+        <div class="pregunta">
+          <div class="linea-estado"><p id="mensaje" role="status"></p><p id="marcador"></p></div>
+          <div id="opciones" class="opciones"></div>
+          <form id="escritura" class="escritura" hidden novalidate>
+            <p id="contexto" class="contexto" lang="en" aria-hidden="true"></p>
+            <label for="respuesta">Escribe la palabra que falta</label>
+            <div class="fila">
+              <input id="respuesta" type="text" lang="en" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send">
+              <button type="submit" class="boton principal" id="comprobar">Comprobar</button>
+            </div>
+          </form>
+          <div class="ayudas">
+            <button type="button" class="boton" id="pista" hidden>Pista</button>
+            <button type="button" class="boton" id="saltar">Saltar palabra</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="zona-controles">
+        <div class="controles">
+          <button type="button" class="boton" id="repetir">Repetir línea</button>
+          <button type="button" class="boton" id="retroceder">Atrás 5 s</button>
+          <button type="button" class="boton" id="pausa">Pausar</button>
+          <button type="button" class="boton" id="velocidad" aria-pressed="false">Velocidad 1x</button>
+        </div>
+        <details class="ajuste" id="ajuste">
+          <summary>Ajustar la letra al video: <span id="desfase">0 s</span></summary>
+          <p>¿La letra va antes que la voz? Retrásala. ¿Va después? Adelántala. Se guarda para este video.</p>
+          <div class="controles">
+            <button type="button" class="boton" id="desfase-menos">Adelantar 0,5 s</button>
+            <button type="button" class="boton" id="desfase-mas">Retrasar 0,5 s</button>
+          </div>
+          <button type="button" class="boton-texto" id="sincronizar">Sincronizar marcando la primera línea</button>
+        </details>
+        <div id="panel-sincronizar" class="aviso" hidden>
+          <p>Escucha el video, o adelántalo. Pulsa el botón justo cuando empiecen a cantar:</p>
+          <p id="primera-linea" class="primera-linea" lang="en"></p>
+          <div class="fila">
+            <button type="button" class="boton principal" id="marcar">¡Empieza ahora!</button>
+            <button type="button" class="boton-texto" id="cancelar-sinc">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pantalla" id="pantalla-final" hidden>
+      <h1 tabindex="-1" id="final-titulo"></h1>
+      <dl class="cifras">
+        <div><dt>Puntaje</dt><dd id="final-puntos"></dd></div>
+        <div><dt>Aciertos</dt><dd id="final-porcentaje"></dd></div>
+      </dl>
+      <p id="final-detalle"></p>
+      <div id="final-falladas">
+        <h2>Palabras para repasar</h2>
+        <ul id="lista-falladas" class="falladas"></ul>
+      </div>
+      <div class="fila">
+        <button type="button" class="boton principal" id="otra-vez">Jugar otra vez</button>
+        <button type="button" class="boton" data-ir="config">Cambiar modo o nivel</button>
+        <button type="button" class="boton-texto" data-ir="inicio">Otra canción</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

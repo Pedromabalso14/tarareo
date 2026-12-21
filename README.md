@@ -1,0 +1,69 @@
+# Tarareo
+
+Aprende inglés completando la letra de tus canciones, con el video de YouTube al lado.
+
+**Abrir la app:** https://pedromabalso14.github.io/tarareo/
+
+## Cómo se juega
+
+1. Pega un enlace de YouTube.
+2. Elige la letra. La recomendada dura lo mismo que tu video.
+3. Elige modo y nivel, y empieza.
+4. Al final verás tu puntaje, tus aciertos y las palabras para repasar.
+
+Si la línea termina y no has respondido, el video te espera. También puedes repetir la línea, volver 5 segundos, saltar la palabra o bajar la velocidad.
+
+| Modo | Qué haces |
+|---|---|
+| Selección | Eliges entre 4 palabras. En el computador sirven las teclas 1 a 4. |
+| Escritura | Escribes la palabra. Tienes dos intentos y una pista. |
+
+| Nivel | Palabras ocultas |
+|---|---|
+| Principiante | 10 %, cortas y comunes |
+| Intermedio | 25 % |
+| Avanzado | 45 %, con palabras menos comunes |
+| Experto | Todas |
+
+## Si algo falla
+
+- **La letra no coincide con la voz:** abre «Ajustar la letra al video». El ajuste se guarda en tu navegador.
+- **No aparece la letra:** busca con otro nombre o pega tu propio archivo LRC.
+- **El video no se puede ver:** algunos no permiten abrirse fuera de YouTube. Prueba con otro enlace.
+
+## Probarla en tu computador
+
+Necesitas [Python](https://www.python.org/). Desde esta carpeta:
+
+```
+python -m http.server 8000
+```
+
+Abre http://localhost:8000. No abras `index.html` con doble clic, porque el navegador bloquea parte de la app.
+
+Pruebas automáticas (necesitan [Node.js](https://nodejs.org/)):
+
+```
+node --test pruebas/pruebas.mjs
+```
+
+## Cómo está hecha
+
+HTML, CSS y JavaScript, sin frameworks, servidor propio ni claves.
+
+| Archivo | Para qué sirve |
+|---|---|
+| `js/app.js` | Pantallas y botones |
+| `js/motor.js` | Reglas del juego, pausas y puntaje |
+| `js/letras.js` | Título del video y búsqueda de letras |
+| `js/lrc.js` | Lectura de letras con tiempos |
+| `js/ejercicio.js` | Palabras ocultas y opciones |
+| `js/reproductor.js` | Video de YouTube |
+| `js/almacen.js` | Datos guardados en el navegador |
+
+Las letras se consultan en [LRCLIB](https://lrclib.net) al jugar y no se guardan. La única letra de este repositorio es inventada y sirve para las pruebas.
+
+## Próximas etapas
+
+- Significado de las palabras al tocarlas
+- Mi vocabulario, con tarjetas de repaso
