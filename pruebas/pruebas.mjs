@@ -9,6 +9,7 @@ import { idDeYouTube } from "../js/reproductor.js";
 import { ordenarLetras, separarTitulo } from "../js/letras.js";
 import { limpiarTraduccion, resumirDefinicion, variantes } from "../js/diccionario.js";
 import { TRADUCCIONES } from "../js/traducciones.js";
+import * as voc from "../js/vocabulario.js";
 import { Motor } from "../js/motor.js";
 
 const LRC = readFileSync(new URL("./cancion-inventada.lrc", import.meta.url), "utf8");
@@ -163,6 +164,35 @@ test("diccionario: formas, traducciones y respuestas dudosas", () => {
     { partOfSpeech: "verb", definitions: [{ definition: "b" }, { definition: "c", example: "e" }] }] }]);
   assert.deepEqual([d.clase, d.definicion, d.ejemplo, d.audio], ["verbo", "b", "e", ""]);
   assert.equal(resumirDefinicion(null), null);
+});
+
+test("vocabulario: guardar, repasar por fechas, quitar y deshacer", () => {
+  const datos = new Map();
+  globalThis.localStorage = { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => datos.set(k, v) };
+  const dia = 864e5, t0 = 1e12;
+  voc.guardarPalabra("Don’t", { traduccion: "no" }, "Paper Boat", t0);
+  voc.guardarPalabra("river", { traduccion: "río" }, "", t0 + 1);
+  voc.guardarPalabra("constructor", { traduccion: "constructor" }, "", t0 + 2);
+  assert.ok(voc.estaGuardada("don't") && !voc.estaGuardada("toString"));
+  assert.equal(voc.pendientes(t0 + 5).length, 3);
+  let hoy = t0 + 10;
+  for (const dias of [1, 3, 7, 14, 30, 30]) {
+    voc.registrarRepaso("river", true, hoy);
+    voc.registrarRepaso("river", true, hoy); // repaso extra: no cambia nada
+    assert.equal(voc.pendientes(hoy + dias * dia - 1).length, 2, `antes de ${dias} días`);
+    hoy += dias * dia;
+    assert.equal(voc.pendientes(hoy).length, 3, `a los ${dias} días`);
+  }
+  voc.registrarRepaso("river", true, hoy);
+  voc.registrarRepaso("river", false, hoy);
+  assert.equal(voc.pendientes(hoy).length, 3);
+  const ficha = voc.quitarPalabra("river");
+  assert.ok(!voc.estaGuardada("river"));
+  voc.devolverPalabra(ficha);
+  assert.ok(voc.estaGuardada("river"));
+  for (let i = 0; i < 105; i++) voc.anotarPartida({ aciertos: 3, respondidos: 4 });
+  assert.deepEqual(voc.progreso(), { partidas: 100, aciertos: 300, porcentaje: 75 });
+  delete globalThis.localStorage;
 });
 
 test("adelantar el video no evita las palabras pendientes", () => {

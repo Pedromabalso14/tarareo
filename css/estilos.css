@@ -16,6 +16,7 @@ p { margin: 0 0 .75rem; }
 
 .cabecera { display: flex; align-items: center; gap: 1rem; padding: 0 1rem; height: 56px; }
 .marca { font: 400 1.5rem/1 var(--titulo); background: none; border: 0; color: inherit; padding: .5rem 0; cursor: pointer; }
+.cabecera .boton-texto { flex: none; padding-inline: .25rem; }
 .titulo-cancion { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pantalla { max-width: 42rem; margin: 0 auto; padding: clamp(1rem, 5vh, 3.5rem) 1rem 3rem; }
@@ -135,6 +136,22 @@ legend { font: 400 1.4rem/1.2 var(--titulo); margin-bottom: .5rem; padding: 0; }
 .cifras { display: flex; flex-wrap: wrap; gap: 0 3rem; margin: 1.5rem 0 .5rem; }
 .cifras dt { font-weight: 700; }
 .cifras dd { margin: 0; font: 400 clamp(3rem, 14vw, 5rem)/1 var(--titulo); }
+#lista-falladas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+#lista-falladas .boton { grid-area: 1 / 2 / 3; padding: .3rem .8rem; }
+.fichas { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .5rem; }
+.fichas li { background: var(--papel); border-radius: 10px; padding: .6rem .5rem .6rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 .25rem; }
+.fichas b { font-size: 1.15rem; }
+.fichas div > * { display: block; overflow-wrap: anywhere; }
+.fichas small { font-size: .9rem; color: var(--tinta-suave); }
+.fichas .boton-texto { padding: .5rem; }
+.voc-aviso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: 1rem 0 0; }
+.repaso { text-align: center; min-height: 15rem; display: grid; align-content: center; justify-items: center; gap: .75rem; }
+.rep-palabra { font: 400 clamp(2.2rem, 11vw, 3.4rem)/1.1 var(--titulo); margin: 0; overflow-wrap: anywhere; }
+.rep-palabra:focus { outline: none; }
+#rep-ejemplo { font-style: italic; }
+#rep-respuesta p:empty { display: none; }
+#rep-mostrar { width: 100%; }
+
 .falladas { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; gap: .4rem; }
 .falladas li { background: var(--papel); border-radius: 8px; padding: .5rem 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 

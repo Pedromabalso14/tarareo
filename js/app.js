@@ -6,6 +6,8 @@ import { normalizar, presentar } from "./texto.js";
 import { Motor } from "./motor.js";
 import { Reproductor, idDeYouTube } from "./reproductor.js";
 import { consultar } from "./diccionario.js";
+import { anotarPartida, devolverPalabra, estaGuardada, guardarPalabra, historial, listar, pendientes, progreso, quitarPalabra,
+  registrarRepaso } from "./vocabulario.js";
 import { guardarDesfase, leerDesfase } from "./almacen.js";
 
 const $ = (id) => document.getElementById(id);
@@ -24,8 +26,9 @@ let turno = 0;      // descarta respuestas de búsquedas o videos ya abandonados
 
 // ---------- Navegación ----------
 function mostrar(nombre) {
-  for (const p of ["inicio", "letra", "config", "juego", "final"]) $(`pantalla-${p}`).hidden = p !== nombre;
+  for (const p of ["inicio", "letra", "config", "juego", "final", "vocabulario", "repaso"]) $(`pantalla-${p}`).hidden = p !== nombre;
   $("salir").hidden = nombre !== "juego";
+  $("ir-vocabulario").hidden = ["juego", "vocabulario", "repaso"].includes(nombre);
   $("titulo-cancion").textContent = ["config", "juego", "final"].includes(nombre)
     ? [eleccion.video?.cancion, eleccion.video?.artista].filter(Boolean).join(", ") : "";
   window.scrollTo(0, 0);
@@ -44,12 +47,14 @@ function cerrarPartida() {
   $("video").replaceChildren();
   partida = null;
 }
-function ir(nombre) { cerrarPartida(); mostrar(nombre); }
+function ir(nombre) { callar(); cerrarPartida(); mostrar(nombre); }
 for (const b of document.querySelectorAll("[data-ir]")) b.addEventListener("click", () => {
   ir(b.dataset.ir);
   if (b.dataset.ir === "letra") buscar();
+  if (b.dataset.ir === "vocabulario") pintarVocabulario();
 });
 $("ir-inicio").addEventListener("click", () => ir("inicio"));
+$("ir-vocabulario").addEventListener("click", () => { ir("vocabulario"); pintarVocabulario(); });
 
 // ---------- Paso 1: enlace y canción ----------
 const ENLACE_MALO = "Ese enlace no parece de un video de YouTube. Cópialo desde la barra del navegador o el botón Compartir.";
@@ -185,7 +190,7 @@ async function empezar() {
   const config = new FormData($("form-config"));
   const modo = config.get("modo"), nivel = modo === "chill" ? "chill" : config.get("nivel");
   const ejercicio = crearEjercicio(eleccion.lineas, nivel);
-  const p = partida = { modo, intentos: 0, ejercicio, motor: null, reproductor: null, bloqueo: 0, vistos: new Map(), lineasDOM: [] };
+  const p = partida = { modo, nivel, intentos: 0, ejercicio, motor: null, reproductor: null, bloqueo: 0, vistos: new Map(), lineasDOM: [] };
   mostrar("juego");
   $("error-video").hidden = true;
   $("panel-sincronizar").hidden = true;
@@ -405,6 +410,8 @@ function responder(p, texto) {
 
 // ---------- Significado de una palabra ----------
 let voz = null; // audio de pronunciación en curso
+const SIN_GUARDAR = "Tu navegador no permite guardar datos. Revisa si estás en modo incógnito.";
+function callar() { voz?.pause(); window.speechSynthesis?.cancel(); }
 
 $("letra").addEventListener("click", (e) => {
   const b = e.target.closest("button"), p = partida;
@@ -429,7 +436,10 @@ async function verSignificado(p, boton) {
   for (const id of ["fonetica", "definicion", "ejemplo", "aviso"]) $(`sig-${id}`).textContent = "";
   $("sig-palabra").textContent = palabra;
   $("sig-traduccion").textContent = "Buscando…";
-  $("sig-oir").onclick = () => pronunciar(palabra, "");
+  const avisar = (t) => { $("sig-aviso").textContent = t; };
+  $("sig-oir").onclick = () => pronunciar(palabra, "", avisar);
+  $("sig-guardar").disabled = true;
+  $("sig-guardar").textContent = estaGuardada(palabra) ? "Quitar de mi vocabulario" : "Guardar palabra";
   $("significado").hidden = false;
   $("significado").scrollTop = 0;
   $("sig-palabra").focus({ preventScroll: true });
@@ -441,13 +451,19 @@ async function verSignificado(p, boton) {
   $("sig-definicion").textContent = d.definicion && (d.clase ? `(${d.clase}) ${d.definicion}` : d.definicion);
   $("sig-ejemplo").textContent = d.ejemplo && `“${d.ejemplo}”`;
   $("sig-aviso").textContent = d.aviso;
-  $("sig-oir").onclick = () => pronunciar(palabra, d.audio);
+  $("sig-oir").onclick = () => pronunciar(palabra, d.audio, avisar);
+  $("sig-guardar").disabled = false;
+  $("sig-guardar").onclick = () => {
+    if (estaGuardada(palabra)) quitarPalabra(palabra);
+    else if (!guardarPalabra(palabra, d, eleccion.video?.cancion)) return avisar(SIN_GUARDAR);
+    $("sig-guardar").textContent = estaGuardada(palabra) ? "Quitar de mi vocabulario" : "Guardar palabra";
+  };
 }
 
 /** Usa la grabación del diccionario o, si no hay, la voz del dispositivo. */
-function pronunciar(palabra, audio) {
+function pronunciar(palabra, audio, avisar) {
   const conVoz = () => {
-    if (!window.speechSynthesis) { $("sig-aviso").textContent = "Tu navegador no puede pronunciar esta palabra."; return; }
+    if (!window.speechSynthesis) return avisar("Tu navegador no puede pronunciar esta palabra.");
     const frase = new SpeechSynthesisUtterance(palabra);
     frase.lang = "en-US";
     frase.rate = 0.85;
@@ -461,8 +477,7 @@ function pronunciar(palabra, audio) {
 }
 
 function ocultarSignificado(p) {
-  voz?.pause();
-  window.speechSynthesis?.cancel();
+  callar();
   $("significado").hidden = true;
   p.consultada?.classList.remove("consultada");
   p.consultada = null;
@@ -558,6 +573,10 @@ $("salir").addEventListener("click", () => {
 });
 
 function mostrarFinal(r) {
+  if (r.respondidos) {
+    anotarPartida({ cancion: eleccion.video?.cancion ?? "", artista: eleccion.video?.artista ?? "", modo: partida.modo, nivel: partida.nivel,
+      puntos: r.puntos, porcentaje: r.porcentaje, aciertos: r.aciertos, respondidos: r.respondidos, total: r.total });
+  }
   ir("final");
   $("final-titulo").textContent = !r.respondidos ? "La canción terminó"
     : r.porcentaje >= 90 ? "¡Te la sabes!" : r.porcentaje >= 60 ? "¡Buen oído!" : "Buen comienzo";
@@ -578,7 +597,127 @@ function mostrarFinal(r) {
   $("lista-falladas").replaceChildren(...[...unicas.values()].map((x) => {
     const li = crear("li"), b = crear("b", "", x.palabra);
     b.lang = "en";
-    li.append(b, crear("span", "", [...x.dichas].join(", ")));
+    li.append(b, crear("span", "", [...x.dichas].join(", ")), botonGuardar(x.palabra));
     return li;
   }));
 }
+
+function botonGuardar(palabra) {
+  const b = crear("button", "boton", "Guardar");
+  b.type = "button";
+  b.setAttribute("aria-label", `Guardar ${palabra} en mi vocabulario`);
+  const marcar = () => { b.textContent = "Guardada"; b.disabled = true; };
+  if (estaGuardada(palabra)) marcar();
+  const cancion = eleccion.video?.cancion;
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    b.textContent = "Guardando…";
+    const ok = guardarPalabra(palabra, await consultar(palabra), cancion);
+    if (ok) marcar(); else b.textContent = "No se pudo guardar";
+  });
+  return b;
+}
+
+// ---------- Mi vocabulario ----------
+const NOMBRE_MODO = { seleccion: "Selección", escritura: "Escritura" };
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+let quitada = null; // última palabra quitada, para poder deshacer
+
+function avisoVocabulario(texto, deshacer = false) {
+  $("voc-aviso").hidden = !texto;
+  $("voc-aviso").firstElementChild.textContent = texto;
+  $("voc-deshacer").hidden = !deshacer;
+}
+
+function pintarVocabulario(aviso = "", deshacer = false) {
+  const fichas = listar(), hoy = pendientes().length;
+  avisoVocabulario(aviso, deshacer);
+  $("voc-resumen").textContent = !fichas.length
+    ? "Aún no guardaste palabras. Durante una canción, toca una palabra y pulsa «Guardar palabra»."
+    : `Tienes ${plural(fichas.length, "palabra guardada", "palabras guardadas")}. ${hoy ? `Hoy te toca repasar ${hoy}.` : "Hoy no te toca repasar ninguna."}`;
+  $("voc-repasar").hidden = !fichas.length;
+  $("voc-repasar").textContent = hoy ? `Repasar ${plural(hoy, "palabra", "palabras")}` : "Repasar todas igualmente";
+  $("voc-lista").replaceChildren(...fichas.map((f) => {
+    const li = crear("li"), datos = crear("div"), b = crear("b", "", f.palabra);
+    b.lang = "en";
+    datos.append(b, crear("span", "", f.traduccion || "Sin traducción"));
+    if (f.cancion) datos.append(crear("small", "", `De ${f.cancion}`));
+    const oir = crear("button", "boton-texto", "Escuchar"), quitar = crear("button", "boton-texto", "Quitar");
+    oir.type = quitar.type = "button";
+    oir.setAttribute("aria-label", `Escuchar ${f.palabra}`);
+    quitar.setAttribute("aria-label", `Quitar ${f.palabra}`);
+    oir.addEventListener("click", () => pronunciar(f.palabra, f.audio, avisoVocabulario));
+    quitar.addEventListener("click", () => {
+      quitada = quitarPalabra(f.palabra);
+      pintarVocabulario(`Quitaste «${f.palabra}».`, true);
+      $("voc-deshacer").focus();
+    });
+    li.append(datos, oir, quitar);
+    return li;
+  }));
+
+  const partidas = historial(), p = progreso();
+  $("his-resumen").textContent = partidas.length
+    ? `${plural(p.partidas, "partida", "partidas")}, ${plural(p.aciertos, "palabra acertada", "palabras acertadas")} y ${p.porcentaje} % de aciertos en total.`
+    : "Cuando termines una canción, tu resultado aparecerá aquí.";
+  $("his-lista").replaceChildren(...partidas.slice(0, 20).map((x) => {
+    const li = crear("li"), fecha = new Date(x.fecha).toLocaleDateString("es", { day: "numeric", month: "short" });
+    li.append(crear("b", "", x.cancion || "Canción"),
+      crear("span", "", `${x.porcentaje} %, ${x.puntos} puntos`),
+      crear("span", "", `${NOMBRE_MODO[x.modo] ?? ""} ${NIVELES[x.nivel]?.nombre ?? ""}, ${fecha}`));
+    return li;
+  }));
+}
+$("voc-deshacer").addEventListener("click", () => {
+  if (quitada) devolverPalabra(quitada);
+  quitada = null;
+  pintarVocabulario("Palabra recuperada.");
+});
+
+// ---------- Tarjetas de repaso ----------
+let repaso = null; // { cola, total, falladas }
+
+$("voc-repasar").addEventListener("click", () => {
+  const hoy = pendientes();
+  const cola = hoy.length ? hoy : listar();
+  repaso = { cola, total: cola.length, falladas: new Set() };
+  ir("repaso");
+  pintarTarjeta();
+});
+
+function pintarTarjeta() {
+  callar();
+  const f = repaso.cola[0];
+  if (!f) {
+    ir("vocabulario");
+    return pintarVocabulario(`¡Repaso terminado! Recordaste a la primera ${repaso.total - repaso.falladas.size} de ${repaso.total}.`);
+  }
+  $("rep-avance").textContent = `Quedan ${plural(repaso.cola.length, "tarjeta", "tarjetas")}`;
+  $("rep-palabra").textContent = f.palabra;
+  $("rep-traduccion").textContent = f.traduccion || "Sin traducción guardada";
+  $("rep-definicion").textContent = f.definicion && (f.clase ? `(${f.clase}) ${f.definicion}` : f.definicion);
+  $("rep-ejemplo").textContent = f.ejemplo && `“${f.ejemplo}”`;
+  $("rep-respuesta").hidden = $("rep-botones").hidden = true;
+  $("rep-mostrar").hidden = false;
+  $("rep-palabra").focus({ preventScroll: true });
+}
+$("rep-oir").addEventListener("click", () => {
+  const f = repaso?.cola[0];
+  if (f) pronunciar(f.palabra, f.audio, (t) => { $("rep-avance").textContent = t; });
+});
+$("rep-mostrar").addEventListener("click", () => {
+  $("rep-respuesta").hidden = $("rep-botones").hidden = false;
+  $("rep-mostrar").hidden = true;
+  $("rep-si").focus({ preventScroll: true });
+});
+function calificar(sabida) {
+  const f = repaso.cola.shift();
+  if (!sabida) { // vuelve a salir al final de este mismo repaso
+    repaso.falladas.add(f.palabra);
+    repaso.cola.push(f);
+  }
+  registrarRepaso(f.palabra, sabida);
+  pintarTarjeta();
+}
+$("rep-si").addEventListener("click", () => calificar(true));
+$("rep-no").addEventListener("click", () => calificar(false));

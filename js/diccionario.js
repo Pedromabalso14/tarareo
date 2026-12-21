@@ -74,7 +74,7 @@ async function definir(formas) {
 export async function consultar(palabra) {
   const formas = variantes(palabra), clave = formas[0];
   const guardadas = leer("diccionario", {});
-  if (guardadas[clave]) return { ...guardadas[clave], aviso: "" };
+  if (Object.hasOwn(guardadas, clave)) return { ...guardadas[clave], aviso: "" };
 
   const [t, d] = await Promise.allSettled([traducir(formas), definir(formas)]);
   const traduccion = t.status === "fulfilled" ? t.value ?? "" : "";

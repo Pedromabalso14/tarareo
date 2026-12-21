@@ -16,6 +16,7 @@
   <header class="cabecera">
     <button type="button" class="marca" id="ir-inicio">Tarareo</button>
     <p id="titulo-cancion" class="titulo-cancion"></p>
+    <button type="button" class="boton-texto" id="ir-vocabulario">Mi vocabulario</button>
     <button type="button" class="boton-texto" id="salir" hidden>Terminar</button>
   </header>
 
@@ -117,7 +118,10 @@
             <p id="sig-ejemplo" lang="en"></p>
             <p id="sig-aviso"></p>
           </div>
-          <button type="button" class="boton principal" id="sig-cerrar">Cerrar y seguir</button>
+          <div class="fila">
+            <button type="button" class="boton principal" id="sig-cerrar">Cerrar y seguir</button>
+            <button type="button" class="boton" id="sig-guardar">Guardar palabra</button>
+          </div>
         </section>
         <div class="controles">
           <button type="button" class="boton" id="repetir">Repetir línea</button>
@@ -143,6 +147,38 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="pantalla" id="pantalla-vocabulario" hidden>
+      <h1 tabindex="-1">Mi vocabulario</h1>
+      <p id="voc-resumen"></p>
+      <button type="button" class="boton principal" id="voc-repasar">Repasar</button>
+      <p id="voc-aviso" class="aviso voc-aviso" role="status" hidden><span></span> <button type="button" class="boton-texto" id="voc-deshacer">Deshacer</button></p>
+      <ul id="voc-lista" class="fichas"></ul>
+      <h2>Mis partidas</h2>
+      <p id="his-resumen"></p>
+      <ul id="his-lista" class="falladas"></ul>
+      <button type="button" class="boton-texto" data-ir="inicio">Jugar una canción</button>
+    </section>
+
+    <section class="pantalla" id="pantalla-repaso" hidden>
+      <h1 tabindex="-1">Repaso</h1>
+      <p id="rep-avance" role="status"></p>
+      <div id="rep-tarjeta" class="tarjeta repaso">
+        <p id="rep-palabra" class="rep-palabra" lang="en" tabindex="-1"></p>
+        <button type="button" class="boton" id="rep-oir">Escuchar</button>
+        <div id="rep-respuesta" hidden>
+          <p id="rep-traduccion" class="sig-traduccion"></p>
+          <p id="rep-definicion" lang="en"></p>
+          <p id="rep-ejemplo" lang="en"></p>
+        </div>
+      </div>
+      <button type="button" class="boton principal" id="rep-mostrar">Mostrar respuesta</button>
+      <div id="rep-botones" class="controles" hidden>
+        <button type="button" class="boton" id="rep-no">No la sabía</button>
+        <button type="button" class="boton principal" id="rep-si">La sabía</button>
+      </div>
+      <button type="button" class="boton-texto" data-ir="vocabulario">Volver a mi vocabulario</button>
     </section>
 
     <section class="pantalla" id="pantalla-final" hidden>

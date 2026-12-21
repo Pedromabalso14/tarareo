@@ -32,6 +32,14 @@ Toca una palabra visible o ya respondida. El video se detiene y ves su traducci�
 
 Usa traducciones propias para las palabras más comunes, y [MyMemory](https://mymemory.translated.net) y [dictionaryapi.dev](https://dictionaryapi.dev) para el resto. Son servicios gratuitos con límite de uso, así que a veces puede faltar algún dato.
 
+## Mi vocabulario
+
+Pulsa «Guardar palabra» al ver un significado, o guarda las que fallaste al terminar. En «Mi vocabulario» están tus palabras, las tarjetas de repaso y tus partidas.
+
+Cada palabra que recuerdas vuelve a salir más tarde: al día siguiente, a los 3, 7, 14 y 30 días. Si la olvidas, empieza de nuevo.
+
+Todo se guarda solo en el navegador que usas. No pasa de un dispositivo a otro y se pierde si borras los datos del navegador.
+
 ## Si algo falla
 
 - **La letra no coincide con la voz:** abre «Ajustar la letra al video». El ajuste se guarda en tu navegador.
@@ -67,11 +75,8 @@ HTML, CSS y JavaScript, sin frameworks, servidor propio ni claves.
 | `js/ejercicio.js` | Palabras ocultas y opciones |
 | `js/diccionario.js` | Significado de las palabras |
 | `js/traducciones.js` | Traducciones de las palabras más comunes |
+| `js/vocabulario.js` | Palabras guardadas, repasos e historial |
 | `js/reproductor.js` | Video de YouTube |
 | `js/almacen.js` | Datos guardados en el navegador |
 
 Las letras se consultan en [LRCLIB](https://lrclib.net) al jugar y no se guardan. La única letra de este repositorio es inventada y sirve para las pruebas.
-
-## Próximas etapas
-
-- Mi vocabulario, con tarjetas de repaso
