@@ -409,8 +409,9 @@ $("letra").addEventListener("click", (e) => {
 async function verSignificado(p, boton) {
   const palabra = presentar(boton.textContent);
   if (!p.motor.leyendo) {
-    p.reanudar = p.reproductor.estado() === "suena";
-    p.pausado = !p.reanudar;
+    const sonando = p.reproductor.estado() === "suena";
+    p.reanudar = sonando || p.reproductor.tiempo() === 0; // en el segundo 0 el video aún está arrancando
+    p.pausado = !sonando;
     p.motor.leyendo = true;
     p.reproductor.pausar();
   }
