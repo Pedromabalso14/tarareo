@@ -42,7 +42,9 @@ Todo se guarda solo en el navegador que usas. No pasa de un dispositivo a otro y
 
 ## Si algo falla
 
-- **La letra no coincide con la voz:** abre «Ajustar la letra al video». El ajuste se guarda en tu navegador.
+- **El video empieza con otra cosa (una charla, una escena):** Tarareo suele detectarlo y te pide sincronizar. Pulsa «¡Empieza ahora!» cuando canten la primera línea, o toca cualquier otra línea justo cuando la canten.
+- **La letra no coincide con la voz:** abre «¿La letra no coincide? Ajústala». El ajuste se guarda en tu navegador para ese video.
+- **¿Por qué no usa los subtítulos de YouTube?** YouTube los muestra en el video, pero no deja que otras páginas lean su texto ni sus tiempos. Los tiempos vienen de LRCLIB.
 - **No aparece la letra:** busca con otro nombre o pega tu propio archivo LRC.
 - **El video no se puede ver:** algunos no permiten abrirse fuera de YouTube. Prueba con otro enlace.
 

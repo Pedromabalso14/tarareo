@@ -6,6 +6,8 @@ import { normalizar } from "./texto.js";
 const LRCLIB = "https://lrclib.net/api/search";
 /** Diferencia de duración (segundos) aceptable entre el video y la letra. */
 export const MARGEN_DURACION = 3;
+/** Si al video le sobran más segundos que estos, lo normal es que tenga una introducción. */
+const INTRO_LARGA = 20;
 
 async function pedir(url, servicio) {
   const control = new AbortController();
@@ -34,7 +36,8 @@ export function separarTitulo(titulo, canal = "") {
     .replace(/[([][^)\]]*[)\]]/g, (grupo) => (ADORNO.test(grupo) ? " " : grupo))
     .replace(/\s+[|•].*$/, "").replace(/\b(ft|feat)\.?\s.*$/i, "")
     .replace(/\b(official|lyrics?|music)\s+(music\s+)?(video|audio)\b/gi, "").replace(/\s+/g, " ").trim() || titulo;
-  const partes = limpio.split(/\s+[-–—]\s+|:\s+/);
+  // Algunos títulos repiten el artista: "The Beatles - The Beatles - Hey Jude".
+  const partes = limpio.split(/\s+[-–—]\s+|:\s+/).filter((p, i, todas) => i === 0 || normalizar(p) !== normalizar(todas[0]));
   const sinComillas = (s) => s.replace(/^["“'‘]+|["”'’]+$/g, "").trim();
   if (partes.length >= 2) return { artista: partes[0].trim(), cancion: sinComillas(partes.slice(1).join(" ")) };
   return { artista: canal.replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim(), cancion: sinComillas(limpio) };
@@ -70,6 +73,19 @@ function distancia(a, b) {
   return Math.min(5, difs.sort((x, y) => x - y)[Math.floor(difs.length / 2)]);
 }
 
+/**
+ * Segundos que le sobran al video respecto a la grabación con la que se hizo la letra.
+ * A veces alguien sube los tiempos del disco con la duración del video: se nota porque
+ * coinciden con los de versiones bastante más cortas.
+ */
+function calcularSobra(letra, todas, duracionVideo) {
+  if (!duracionVideo || !letra.lineas.length) return 0;
+  const cortas = todas.filter((o) => o.relevante && o.lineas.length && o.duracion >= o.lineas.at(-1).t
+    && o.duracion < duracionVideo - INTRO_LARGA && distancia(letra, o) < 1.5).map((o) => o.duracion).sort((a, b) => a - b);
+  if (cortas.length) return duracionVideo - cortas[Math.floor(cortas.length / 2)];
+  return letra.coincide || letra.diferencia === null ? 0 : Math.max(0, -letra.diferencia);
+}
+
 /** Ordena las letras: primero las de igual duración que el video y tiempos más confirmados. */
 export function ordenarLetras(letras, duracionVideo, { artista = "", cancion = "" } = {}) {
   const buscadas = palabras(`${artista} ${cancion}`);
@@ -79,12 +95,16 @@ export function ordenarLetras(letras, duracionVideo, { artista = "", cancion = "
     l.diferencia = duracionVideo && l.duracion ? l.duracion - duracionVideo : null;
     l.coincide = l.lineas.length > 0 && l.relevante && l.diferencia !== null && Math.abs(l.diferencia) <= MARGEN_DURACION;
   }
+  for (const l of letras) {
+    l.sobra = calcularSobra(l, letras, duracionVideo);
+    l.conIntro = l.sobra > INTRO_LARGA; // conviene sincronizar antes de jugar
+  }
   const iguales = letras.filter((l) => l.coincide);
   // La mejor es la que más se parece a las demás: así se descartan las mal sincronizadas.
   for (const l of iguales) l.acuerdo = iguales.reduce((s, o) => s + (o === l ? 0 : distancia(l, o)), 0);
   const lejos = (l) => (l.diferencia === null ? 9999 : Math.abs(l.diferencia));
   return [...letras].sort((a, b) =>
-    (b.lineas.length > 0) - (a.lineas.length > 0) || b.coincide - a.coincide || b.relevante - a.relevante
+    (b.lineas.length > 0) - (a.lineas.length > 0) || b.coincide - a.coincide || (a.coincide && a.conIntro - b.conIntro) || b.relevante - a.relevante
     || (a.coincide ? a.acuerdo - b.acuerdo : lejos(a) - lejos(b)));
 }
 

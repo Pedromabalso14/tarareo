@@ -149,20 +149,20 @@ export class Motor {
     if (this.esperando >= 0) this.irALinea(this.esperando);
   }
 
-  empezarSincronizacion() {
+  empezarSincronizacion(desde = 0) {
     this.sincronizando = true;
     this.continuarEn = null;
     this.salto = null;
     this.esperando = -1;
-    this.reproductor.buscar(0);
+    this.reproductor.buscar(Math.max(0, desde));
     this.reproductor.reproducir();
   }
 
-  /** La persona avisa que justo ahora empieza a cantarse la primera línea. */
-  marcarPrimeraLinea() {
+  /** La persona avisa que justo ahora empieza a cantarse esa línea (0,2 s es lo que tarda en pulsar). */
+  marcarLinea(i = 0) {
     this.sincronizando = false;
-    this.cambiarDesfase(this.reproductor.tiempo() - this.lineas[0].t - 0.2);
-    this.irALinea(0);
+    this.cambiarDesfase(this.reproductor.tiempo() - this.lineas[i].t - 0.2);
+    this.irALinea(i);
   }
 
   cancelarSincronizacion() { this.sincronizando = false; }

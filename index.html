@@ -88,7 +88,19 @@
       <div class="zona-letra">
         <div id="letra" class="letra" lang="en" tabindex="0" aria-label="Letra de la canción"></div>
         <div class="pregunta">
-          <div class="linea-estado"><p id="mensaje" role="status"></p><p id="marcador"></p></div>
+          <div id="panel-sincronizar" class="aviso sincronizar" hidden>
+            <p><b id="sinc-titulo"></b> Pulsa el botón justo cuando empiecen a cantar esta línea:</p>
+            <p id="primera-linea" class="primera-linea" lang="en"></p>
+            <button type="button" class="boton principal" id="marcar">¡Empieza ahora!</button>
+            <div class="controles">
+              <button type="button" class="boton" id="sinc-inicio">Desde el inicio</button>
+              <button type="button" class="boton" id="sinc-adelantar">Adelantar 10 s</button>
+            </div>
+            <p class="ayuda">¿Se te pasó? Toca en la letra cualquier línea justo cuando la canten. Si el video tiene subtítulos (botón CC), te pueden ayudar.</p>
+            <button type="button" class="boton-texto" id="cancelar-sinc">Seguir sin sincronizar</button>
+          </div>
+          <div class="linea-estado" id="linea-estado"><p id="mensaje" role="status"></p><p id="marcador"></p></div>
+          <div id="zona-respuesta">
           <div id="opciones" class="opciones"></div>
           <form id="escritura" class="escritura" hidden novalidate>
             <p id="contexto" class="contexto" lang="en" aria-hidden="true"></p>
@@ -101,6 +113,7 @@
           <div class="ayudas">
             <button type="button" class="boton" id="pista" hidden>Pista</button>
             <button type="button" class="boton" id="saltar">Saltar palabra</button>
+          </div>
           </div>
         </div>
       </div>
@@ -130,22 +143,14 @@
           <button type="button" class="boton" id="velocidad" aria-pressed="false">Velocidad 1x</button>
         </div>
         <details class="ajuste" id="ajuste">
-          <summary>Ajustar la letra al video: <span id="desfase">0 s</span></summary>
+          <summary>¿La letra no coincide? Ajústala: <span id="desfase">0 s</span></summary>
           <p>¿La letra va antes que la voz? Retrásala. ¿Va después? Adelántala. Se guarda para este video.</p>
           <div class="controles">
             <button type="button" class="boton" id="desfase-menos">Adelantar 0,5 s</button>
             <button type="button" class="boton" id="desfase-mas">Retrasar 0,5 s</button>
           </div>
-          <button type="button" class="boton-texto" id="sincronizar">Sincronizar marcando la primera línea</button>
+          <button type="button" class="boton" id="sincronizar">Volver a sincronizar</button>
         </details>
-        <div id="panel-sincronizar" class="aviso" hidden>
-          <p>Escucha el video, o adelántalo. Pulsa el botón justo cuando empiecen a cantar:</p>
-          <p id="primera-linea" class="primera-linea" lang="en"></p>
-          <div class="fila">
-            <button type="button" class="boton principal" id="marcar">¡Empieza ahora!</button>
-            <button type="button" class="boton-texto" id="cancelar-sinc">Cancelar</button>
-          </div>
-        </div>
       </div>
     </section>
 

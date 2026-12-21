@@ -59,6 +59,7 @@ test("enlaces de YouTube", () => {
 
 test("separa artista y canción del título del video", () => {
   const casos = [["Wham! - Last Christmas (Official Video)", "WhamVEVO", "Wham!", "Last Christmas"],
+    ["Tarareo - Tarareo - Paper Boat (Official Music Video) [Remastered 2015]", "x", "Tarareo", "Paper Boat"],
     ["Paper Boat", "Tarareo - Topic", "Tarareo", "Paper Boat"],
     ["Ana – River (Live) [Official Music Video] ft. Leo", "x", "Ana", "River (Live)"],
     ["Ana - River (Lyrics) | Letra en español", "x", "Ana", "River"], ["Ana: River", "x", "Ana", "River"]];
@@ -213,12 +214,35 @@ test("partida completa y puntaje; también si el video es más corto", () => {
   }
 });
 
+test("detecta que el video tiene introducción aunque la letra diga durar lo mismo", () => {
+  const con = (duracion, mover) => ({ duracion, cancion: "Paper Boat", artista: "Tarareo", lineas: lineas.map((l) => ({ ...l, t: l.t + mover })) });
+  const info = { artista: "Tarareo", cancion: "Paper Boat" };
+  // Tiempos del disco (200 s) subidos con la duración del video (260 s).
+  const [mala] = ordenarLetras([con(260, 0), con(200, 0.2), con(201, 0)], 260, info);
+  assert.ok(mala.coincide && mala.conIntro && Math.abs(mala.sobra - 60) <= 1);
+  // Si además hay una hecha para el video, gana esa.
+  const [buena] = ordenarLetras([con(260, 0), con(260, 59), con(200, 0.2)], 260, info);
+  assert.ok(buena.lineas[0].t > 50 && !buena.conIntro);
+  // Una diferencia pequeña al final (como en Last Christmas) no molesta.
+  assert.ok(!ordenarLetras([con(278, 0), con(265, 0.3)], 278, info)[0].conIntro);
+});
+
+test("sincronizar tocando cualquier línea", () => {
+  const { m, mover, reproductor } = partida();
+  m.empezarSincronizacion(50);
+  assert.equal(reproductor.tiempo(), 50);
+  mover(71.2);
+  m.marcarLinea(4);
+  assert.equal(m.desfase, 50);
+  assert.equal(m.activa, 4);
+});
+
 test("sincronizar marcando la primera línea", () => {
   const { m, avanzar, reproductor } = partida();
   m.empezarSincronizacion();
   avanzar(12);
   assert.equal(reproductor.estado(), "suena");
-  m.marcarPrimeraLinea();
+  m.marcarLinea();
   assert.equal(m.desfase, 9.8);
   assert.ok(Math.abs(reproductor.tiempo() - 11.8) < 0.01);
 });

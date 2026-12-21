@@ -19,7 +19,7 @@ const crear = (etiqueta, clase, texto) => {
 };
 const decir = (elemento, texto) => { elemento.textContent = texto; elemento.hidden = !texto; };
 
-const eleccion = { videoId: null, video: null, lineas: null, duracion: 0 };
+const eleccion = { videoId: null, video: null, lineas: null, duracion: 0, sobra: 0, conIntro: false };
 let muestra = null; // video pequeño del paso 2
 let partida = null; // { motor, reproductor, reloj, ... } mientras se juega
 let turno = 0;      // descarta respuestas de búsquedas o videos ya abandonados
@@ -110,7 +110,8 @@ async function buscar(nombre = "") {
     if (mio !== turno) return;
     const letras = ordenarLetras(encontradas, duracion, nombre ? { cancion: nombre } : eleccion.video);
     const mejor = letras[0];
-    if (mejor?.coincide) informar("Encontramos una letra que dura lo mismo que tu video.");
+    if (mejor?.relevante && mejor.conIntro) informar("Tu video tiene una introducción antes de la canción. Al empezar te ayudaremos a sincronizar la letra.");
+    else if (mejor?.coincide) informar("Encontramos una letra que dura lo mismo que tu video.");
     else if (mejor?.lineas.length && mejor.relevante && duracion) {
       informar("Ninguna letra dura lo mismo que tu video, así que puede no coincidir. Para jugar mejor, prueba con el video oficial o el audio original.", true);
     } else if (mejor?.lineas.length && mejor.relevante) {
@@ -122,7 +123,7 @@ async function buscar(nombre = "") {
       $("otro-nombre").open = true;
     }
     const visibles = letras.filter((l) => l.relevante).slice(0, 8);
-    $("resultados").append(...visibles.map((l, i) => tarjetaResultado(l, i === 0 && l.coincide)));
+    $("resultados").append(...visibles.map((l, i) => tarjetaResultado(l, i === 0 && (l.coincide || l.conIntro))));
   } catch (error) {
     if (mio !== turno) return;
     informar(error.message, true);
@@ -140,13 +141,13 @@ function tarjetaResultado(letra, recomendada) {
   const li = crear("li"), b = crear("button", recomendada ? "resultado recomendada" : "resultado");
   const dif = letra.diferencia;
   const nota = !letra.lineas.length ? "Sin tiempos: no se puede usar" : recomendada ? "Recomendada para tu video"
-    : dif === null || letra.coincide ? "" : `Otra grabación: dura ${minutos(Math.abs(dif))} ${dif > 0 ? "más" : "menos"} que tu video`;
+    : dif === null || letra.coincide ? (letra.conIntro ? "Habrá que sincronizarla al empezar" : "") : `Otra grabación: dura ${minutos(Math.abs(dif))} ${dif > 0 ? "más" : "menos"} que tu video`;
   b.type = "button";
   b.disabled = !letra.lineas.length;
   b.append(crear("b", "", letra.cancion), crear("span", "duracion", minutos(letra.duracion)),
     crear("span", "", [letra.artista, letra.album].filter(Boolean).join(" · ")));
   if (nota) b.append(crear("span", "nota", nota));
-  b.addEventListener("click", () => usarLetra(letra.lineas, letra.duracion));
+  b.addEventListener("click", () => usarLetra(letra.lineas, letra));
   li.append(b);
   return li;
 }
@@ -162,10 +163,10 @@ $("usar-lrc").addEventListener("click", () => {
   const lineas = leerLRC($("lrc-texto").value);
   decir($("error-lrc"), lineas.length ? ""
     : "No encontramos tiempos en ese texto. Cada línea debe empezar así: [00:12.50]");
-  if (lineas.length) usarLetra(lineas, 0);
+  if (lineas.length) usarLetra(lineas);
 });
-function usarLetra(lineas, duracion) {
-  Object.assign(eleccion, { lineas, duracion });
+function usarLetra(lineas, { duracion = 0, sobra = 0, conIntro = false } = {}) {
+  Object.assign(eleccion, { lineas, duracion, sobra, conIntro });
   ir("config");
 }
 
@@ -193,8 +194,7 @@ async function empezar() {
   const p = partida = { modo, nivel, intentos: 0, ejercicio, motor: null, reproductor: null, bloqueo: 0, vistos: new Map(), lineasDOM: [] };
   mostrar("juego");
   $("error-video").hidden = true;
-  $("panel-sincronizar").hidden = true;
-  $("ajuste").hidden = false;
+  panelSincronizar(false);
   mostrarVelocidad(1);
   mostrarDesfase(leerDesfase(eleccion.videoId, eleccion.lineas) ?? 0);
   pintarLetra(p);
@@ -276,10 +276,9 @@ function revisarDuracion(p) {
   p.avisoDuracion = true;
   const video = p.reproductor.duracion();
   const dif = video && eleccion.duracion ? video - eleccion.duracion : 0;
-  if (Math.abs(dif) > MARGEN_DURACION && leerDesfase(eleccion.videoId, eleccion.lineas) === null) {
+  if ((Math.abs(dif) > MARGEN_DURACION || eleccion.conIntro) && leerDesfase(eleccion.videoId, eleccion.lineas) === null) {
     // Son grabaciones distintas: primero hay que marcar dónde empieza la voz.
     abrirSincronizacion(p.motor, p);
-    mensaje("Esta letra es de otra grabación. Primero vamos a sincronizarla.");
   } else mensaje("Toca una palabra visible para ver qué significa.");
 }
 
@@ -536,27 +535,48 @@ $("desfase-mas").addEventListener("click", mover(0.5));
 
 function panelSincronizar(abierto) {
   $("panel-sincronizar").hidden = !abierto;
-  $("ajuste").hidden = abierto;
+  $("ajuste").hidden = $("linea-estado").hidden = $("zona-respuesta").hidden = abierto;
+  $("pantalla-juego").classList.toggle("sincronizando", abierto);
+  // Para reconocer una línea hay que poder leerla: los huecos se muestran solo mientras se sincroniza.
+  for (const [h, s] of partida?.vistos ?? []) {
+    if (h.estado === "pendiente") s.textContent = abierto ? h.palabra : h.pista ? `${h.pista}…` : "\u00a0";
+  }
   for (const id of ["repetir", "retroceder", "saltar", "pista", "comprobar"]) $(id).disabled = abierto;
-  for (const b of $("opciones").children) b.disabled = abierto;
+  for (const b of $("opciones").querySelectorAll("button")) b.disabled = abierto;
 }
+
 function abrirSincronizacion(m, p) {
-  $("primera-linea").textContent = p.ejercicio.lineas[0].trozos
-    .map((t) => (t.hueco?.estado === "pendiente" ? "____" : t.texto)).join("");
-  m.empezarSincronizacion();
+  if (m.leyendo) ocultarSignificado(p);
+  const primera = eleccion.lineas[0];
+  $("primera-linea").textContent = primera.texto;
+  // Con una introducción larga no hace falta oírla entera: se empieza poco antes de la voz.
+  const cerca = eleccion.conIntro ? primera.t + eleccion.sobra - 8 : 0;
+  $("sinc-titulo").textContent = cerca > 0
+    ? `Tu video tiene una introducción. Creemos que cantan cerca de ${minutos(primera.t + eleccion.sobra)}.`
+    : "Vamos a sincronizar la letra.";
+  $("ajuste").open = false;
+  m.empezarSincronizacion(cerca);
   panelSincronizar(true);
-  $("marcar").focus();
+  $("marcar").focus({ preventScroll: true });
+}
+function marcar(m, i) {
+  panelSincronizar(false);
+  m.marcarLinea(i);
+  guardarAjuste(m);
+  mensaje("Listo. Escucha si coincide; si no, vuelve a ajustarla.");
 }
 $("sincronizar").addEventListener("click", conMotor(abrirSincronizacion));
-$("marcar").addEventListener("click", conMotor((m) => {
-  panelSincronizar(false);
-  m.marcarPrimeraLinea();
-  guardarAjuste(m);
-  mensaje("Listo, la letra quedó ajustada a este video.");
-}));
+$("marcar").addEventListener("click", conMotor((m) => marcar(m, 0)));
+$("letra").addEventListener("click", (e) => {
+  const linea = e.target.closest(".linea");
+  if (linea && partida?.motor?.sincronizando) marcar(partida.motor, partida.lineasDOM.indexOf(linea));
+});
+$("sinc-inicio").addEventListener("click", conMotor((m) => m.empezarSincronizacion(0)));
+$("sinc-adelantar").addEventListener("click", conMotor((m) => m.empezarSincronizacion(m.reproductor.tiempo() + 10)));
 $("cancelar-sinc").addEventListener("click", conMotor((m, p) => {
   panelSincronizar(false);
   m.cancelarSincronizacion();
+  m.irA(0);
   pintar(p);
 }));
 

@@ -121,7 +121,14 @@ legend { font: 400 1.4rem/1.2 var(--titulo); margin-bottom: .5rem; padding: 0; }
 .controles { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .ajuste { margin-top: .5rem; }
 .ajuste p { margin: .25rem 0 .5rem; }
-#panel-sincronizar { margin-top: .5rem; }
+.sincronizar { border: 2px solid var(--tinta); }
+.sincronizar p { margin-bottom: .5rem; }
+.sincronizar .principal { width: 100%; min-height: 56px; font-size: 1.2rem; margin-bottom: .5rem; }
+.sincronizar .ayuda { font-size: .95rem; margin-top: .5rem; }
+#sincronizar { width: 100%; margin-top: .5rem; }
+.sincronizando .linea { cursor: pointer; }
+.sincronizando .letra button { pointer-events: none; }
+@media (hover: hover) { .sincronizando .linea:hover { color: var(--sol); } }
 .primera-linea { font: 400 1.3rem/1.2 var(--titulo); }
 
 .significado { background: var(--papel); border: 2px solid var(--tinta); border-radius: 14px; padding: 1rem; overflow-y: auto; }
